@@ -7,16 +7,59 @@
   --accent: #f0b357;
   --error: #f08c6c;
   --success: #5fd0b8;
+
+  /* derived surfaces (from the approved mockup) */
+  --text-3: #8d8a84;
+  --chip: #1c1f23;
+  --chip-border: #2e3238;
+  --hover: #1c1f23;
+  --selected: #2a2d33;
+
+  color-scheme: dark;
 }
 
 html,
 body {
   margin: 0;
+  height: 100%;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: 'Onest', sans-serif;
+  font-size: 13.5px;
+  -webkit-font-smoothing: antialiased;
 }
 
 #app {
   height: 100vh;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+::selection {
+  background: rgb(240 179 87 / 0.35);
 }
