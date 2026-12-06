@@ -339,7 +339,7 @@ func (c *Conn) FetchHeaders(ctx context.Context, uids []uint32) ([]Header, error
 	if err != nil {
 		return nil, err
 	}
-	return headersFrom(msgs), nil
+	return headersFrom(msgs, uids), nil
 }
 
 // FetchRaw returns the full RFC 822 message via BODY.PEEK[] (does not set
@@ -409,15 +409,17 @@ func (c *Conn) Idle(ctx context.Context, maxWait time.Duration) (changed bool, e
 	case <-c.cl.Closed():
 	}
 	timer.Stop()
-	c.busy.Add(-1)
 
-	// End IDLE regardless of ctx: DONE + wait for the tagged OK.
-	if err := c.do(context.Background(), c.timeout, func() error {
+	// End IDLE regardless of ctx: DONE + wait for the tagged OK. busy stays
+	// raised until then so a concurrent Close never sends LOGOUT mid-IDLE.
+	err = c.do(context.Background(), c.timeout, func() error {
 		if err := cmd.Close(); err != nil {
 			return err
 		}
 		return cmd.Wait()
-	}); err != nil {
+	})
+	c.busy.Add(-1)
+	if err != nil {
 		return false, err
 	}
 	if ctxErr != nil {

@@ -51,12 +51,22 @@ func headerFrom(m *imapclient.FetchMessageBuffer) Header {
 	return h
 }
 
-func headersFrom(msgs []*imapclient.FetchMessageBuffer) []Header {
+// headersFrom converts FETCH results, keeping only messages whose UID was
+// requested: unsolicited FETCH responses (e.g. flag changes on other
+// messages) can be collected alongside and must not become headers.
+func headersFrom(msgs []*imapclient.FetchMessageBuffer, want []uint32) []Header {
+	wanted := make(map[uint32]bool, len(want))
+	for _, u := range want {
+		wanted[u] = true
+	}
 	out := make([]Header, 0, len(msgs))
+	seen := make(map[uint32]bool, len(msgs))
 	for _, m := range msgs {
-		if m.UID == 0 {
+		uid := uint32(m.UID)
+		if !wanted[uid] || seen[uid] || m.Envelope == nil {
 			continue
 		}
+		seen[uid] = true
 		out = append(out, headerFrom(m))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].UID < out[j].UID })

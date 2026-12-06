@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/id070/haikuclient/internal/autoconfig"
 )
@@ -120,10 +121,7 @@ func TestDialRejectsPlainSecurity(t *testing.T) {
 	cfg := ts.config()
 	cfg.Server.Security = "plain"
 	_, err := Dial(context.Background(), cfg)
-	var e *Error
-	if !errors.As(err, &e) {
-		t.Fatalf("err = %v, want *Error", err)
-	}
+	wantKind(t, err, KindProtocol)
 }
 
 func TestDialTimeout(t *testing.T) {
@@ -436,5 +434,20 @@ func TestCommandContextCancelled(t *testing.T) {
 	_, err := c.Select(ctx, "INBOX")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestHeadersFromFiltersUnrequested(t *testing.T) {
+	env := &imap.Envelope{Subject: "s"}
+	msgs := []*imapclient.FetchMessageBuffer{
+		{SeqNum: 3, UID: 7, Envelope: env},
+		{SeqNum: 1, UID: 2, Flags: []imap.Flag{imap.FlagSeen}}, // unsolicited flag update
+		{SeqNum: 2, UID: 5, Envelope: env},
+		{SeqNum: 4, Flags: []imap.Flag{imap.FlagSeen}},         // no UID at all
+		{SeqNum: 3, UID: 7, Flags: []imap.Flag{imap.FlagSeen}}, // duplicate, flags only
+	}
+	hs := headersFrom(msgs, []uint32{5, 7})
+	if len(hs) != 2 || hs[0].UID != 5 || hs[1].UID != 7 || hs[0].Subject != "s" {
+		t.Fatalf("headers = %+v", hs)
 	}
 }
