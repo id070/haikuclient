@@ -1,10 +1,16 @@
 name: build
 
-on: push
+on:
+  push:
+    branches: ['**']
+  release:
+    types: [published]
 
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write # attach the exe to a published release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -25,3 +31,8 @@ jobs:
         with:
           name: haikuclient
           path: build/bin/haikuclient.exe
+      - name: Attach to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" build/bin/haikuclient.exe --clobber

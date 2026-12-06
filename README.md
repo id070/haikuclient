@@ -1,21 +1,30 @@
 # haikuclient
 
-Read-only IMAP-клиент для Windows 10/11 (x64): один `haikuclient.exe`, без установщика. Go + Wails v2 + Svelte. Письма только читаются, на сервере ничего не меняется (`BODY.PEEK`, без STORE/EXPUNGE/APPEND). Интерфейс на русском.
+Простая программа для Windows, чтобы читать почту из нескольких ящиков в одном окне. Только чтение: письма не отправляются и на сервере ничего не меняется.
 
-A read-only IMAP mail client for Windows 10/11 (x64), shipped as a single exe with no installer. Data and log: `%APPDATA%\haikuclient\`.
+**[⬇ Скачать haikuclient.exe](https://github.com/id070/haikuclient/releases/latest)**
 
-## Сборка / Build
+Установка не нужна: скачайте exe и запустите. Нужна Windows 10 или 11 (64-бит).
 
-Go 1.26+, Node 22, Wails CLI (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`).
+При первом запуске Windows может показать «Система Windows защитила ваш компьютер»: программа не подписана. Нажмите «Подробнее» → «Выполнить в любом случае».
 
-```
-go test ./...
-(cd frontend && npm ci && npm test)
-wails build -platform windows/amd64 -clean -ldflags "-s -w"   # build/bin/haikuclient.exe
-```
+## Как пользоваться
 
-CI (GitHub Actions) собирает exe и публикует артефакт `haikuclient`.
+- **Добавить ящик:** «+ Добавить», введите адрес и пароль. Сервер определяется сам.
+- **Добавить сразу много:** вкладка «Списком», по ящику в строке: `адрес:пароль`.
+- **Удалить ящик:** крестик на ящике в верхней полосе.
+- **Обновить:** кнопка со стрелкой над списком писем. Новые письма и так приходят сами.
+- **Ссылки в письме:** клик открывает в браузере, правый клик — скопировать.
 
-## Проверка / Manual verification
+## Если ящик не добавляется
 
-См. [docs/manual-test.md](docs/manual-test.md).
+- **WEB.DE, GMX:** включите IMAP в настройках ящика на сайте (Einstellungen → POP3/IMAP Abruf).
+- **T-Online:** нужен отдельный «E-Mail-Passwort», а не пароль от входа на сайт.
+- **Gmail, Yahoo, iCloud:** нужен пароль приложения.
+- **Outlook, Hotmail:** не поддерживаются (там вход только через OAuth).
+
+Ящики и письма хранятся на вашем компьютере в `%APPDATA%\haikuclient\`, пароли зашифрованы средствами Windows.
+
+---
+
+Для разработчиков: [сборка из исходников](docs/building.md).
