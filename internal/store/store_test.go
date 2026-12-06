@@ -306,3 +306,22 @@ func TestEnsureFolderRenameResets(t *testing.T) {
 		t.Fatal(u)
 	}
 }
+
+func TestGetFolder(t *testing.T) {
+	s := newStore(t)
+	a := mustAdd(t, s, "f@x.de")
+	f, err := s.EnsureFolder(a, "junk", "Spam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetFolder(f.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != f {
+		t.Fatalf("GetFolder = %+v, want %+v", got, f)
+	}
+	if _, err := s.GetFolder(f.ID + 100); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing folder: err = %v, want ErrNotFound", err)
+	}
+}

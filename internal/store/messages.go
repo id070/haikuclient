@@ -53,6 +53,23 @@ func (s *Store) EnsureFolder(accountID int64, kind, name string) (Folder, error)
 	return f, nil
 }
 
+// GetFolder returns the folder row by id, or ErrNotFound.
+func (s *Store) GetFolder(id int64) (Folder, error) {
+	var f Folder
+	var v int64
+	err := s.db.QueryRow(`SELECT id, account_id, kind, name, uid_validity, bootstrapped
+		FROM folders WHERE id=?`, id).
+		Scan(&f.ID, &f.AccountID, &f.Kind, &f.Name, &v, &f.Bootstrapped)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Folder{}, ErrNotFound
+	}
+	if err != nil {
+		return Folder{}, fmt.Errorf("store: GetFolder: %w", err)
+	}
+	f.UIDValidity = uint32(v)
+	return f, nil
+}
+
 // ResetFolder deletes the folder's messages and records a new UIDVALIDITY.
 func (s *Store) ResetFolder(folderID int64, uidValidity uint32) error {
 	tx, err := s.db.Begin()
