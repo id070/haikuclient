@@ -82,16 +82,21 @@ type ManualServer struct {
 }
 
 const (
-	listLimit       = 500
-	tokenTTL        = 10 * time.Minute
-	checkTimeout    = 90 * time.Second
-	fetchTimeout    = 60 * time.Second
-	batchParallel   = 8
-	maxAuthFailures = 3 // mailsync.DefaultOptions().MaxAuthFailures
-	msgLoadFailed   = "Не удалось загрузить письмо"
-	msgNotReady     = "Хранилище недоступно"
-	msgNoServer     = "Укажите сервер"
+	listLimit     = 500
+	tokenTTL      = 10 * time.Minute
+	checkTimeout  = 90 * time.Second
+	fetchTimeout  = 60 * time.Second
+	batchParallel = 8
+	msgLoadFailed = "Не удалось загрузить письмо"
+	msgNotReady   = "Хранилище недоступно"
+	msgNoServer   = "Укажите сервер"
+	msgInternal   = "Внутренняя ошибка. Подробности в журнале"
+	msgSaveFailed = "Не удалось сохранить файл"
+	msgBadURL     = "Ссылка не поддерживается"
+	msgNeedInput  = "Введите адрес и пароль"
 )
+
+var maxAuthFailures = mailsync.DefaultOptions().MaxAuthFailures
 
 var palette = [...]string{"#7FA2FF", "#F0B357", "#5FD0B8", "#C9A2FF", "#FF9DB8", "#9BD46A", "#6FD3F0", "#F2A07B"}
 
@@ -155,16 +160,16 @@ func newApp(st *store.Store, box secret.Box, det detector, mgr manager) *App {
 // startup opens the store and log in %APPDATA%\haikuclient and starts syncing.
 func (a *App) startup(ctx context.Context) {
 	dir, err := dataDir()
-	if err == nil {
-		var lf *rotatingFile
-		if lf, err = openRotating(filepath.Join(dir, "haikuclient.log"), 5<<20); err == nil {
-			a.logFile = lf
-			slog.SetDefault(slog.New(slog.NewTextHandler(lf, nil)))
-		}
-	}
 	if err != nil {
 		slog.Error("data dir", "err", err)
 		return
+	}
+	// Logging is non-essential: without the file, slog keeps writing to stderr.
+	if lf, err := openRotating(filepath.Join(dir, "haikuclient.log"), 5<<20); err == nil {
+		a.logFile = lf
+		slog.SetDefault(slog.New(slog.NewTextHandler(lf, nil)))
+	} else {
+		slog.Error("open log", "err", err)
 	}
 	slog.Info("startup")
 	st, err := store.Open(filepath.Join(dir, "haikuclient.db"))
@@ -241,6 +246,12 @@ func (a *App) ready() error {
 	return nil
 }
 
+// internalErr logs the real cause and returns the fixed user-facing text.
+func internalErr(op string, err error, args ...any) error {
+	slog.Error(op, append(args, "err", err)...)
+	return errors.New(msgInternal)
+}
+
 // Initials: local part split on . _ - + → first letters of the first two
 // parts; a single part gives its first two letters. Upper case.
 func Initials(email string) string {
@@ -284,13 +295,11 @@ func (a *App) ListAccounts() ([]AccountDTO, error) {
 	}
 	accts, err := a.st.ListAccounts()
 	if err != nil {
-		slog.Error("list accounts", "err", err)
-		return nil, err
+		return nil, internalErr("list accounts", err)
 	}
 	unread, err := a.st.UnreadCounts()
 	if err != nil {
-		slog.Error("unread counts", "err", err)
-		return nil, err
+		return nil, internalErr("unread counts", err)
 	}
 	out := make([]AccountDTO, 0, len(accts))
 	for _, ac := range accts {
@@ -310,8 +319,7 @@ func (a *App) ListMessages(accountID int64) ([]MessageDTO, error) {
 	}
 	ms, err := a.st.ListMessages(accountID, listLimit)
 	if err != nil {
-		slog.Error("list messages", "err", err)
-		return nil, err
+		return nil, internalErr("list messages", err)
 	}
 	out := make([]MessageDTO, 0, len(ms))
 	for _, m := range ms {
@@ -369,8 +377,7 @@ func (a *App) ShowImages(id int64, always bool) (MessageView, error) {
 	}
 	if always && m.FromAddr != "" {
 		if err := a.st.AllowImages(m.FromAddr); err != nil {
-			slog.Error("allow images", "err", err)
-			return MessageView{}, err
+			return MessageView{}, internalErr("allow images", err)
 		}
 	}
 	return a.view(m, true)
@@ -479,12 +486,16 @@ func (a *App) SaveAttachment(messageID int64, index int) error {
 		return errors.New(msgLoadFailed)
 	}
 	path, err := a.saveDialog(safeFilename(name))
-	if err != nil || path == "" {
-		return err
+	if err != nil {
+		slog.Error("save dialog", "err", err)
+		return errors.New(msgSaveFailed)
+	}
+	if path == "" { // cancelled
+		return nil
 	}
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		slog.Error("write attachment", "err", err)
-		return fmt.Errorf("Не удалось сохранить файл: %w", err)
+		return errors.New(msgSaveFailed)
 	}
 	return nil
 }
@@ -505,8 +516,9 @@ func safeFilename(name string) string {
 
 // OpenURL opens http, https and mailto links in the default browser.
 func (a *App) OpenURL(u string) error {
+	u = strings.TrimSpace(u)
 	if !allowedURL(u) {
-		return errors.New("ссылка не поддерживается")
+		return errors.New(msgBadURL)
 	}
 	a.mu.Lock()
 	open := a.openURL
@@ -539,10 +551,10 @@ func (a *App) CheckOne(email, password string, manual *ManualServer) (CheckRow, 
 	email = strings.TrimSpace(email)
 	row := CheckRow{Line: 1, Email: email}
 	if _, _, err := autoconfig.SplitEmail(email); err != nil || password == "" {
-		return fail(row, errtext.ForLine(batch.LineInvalid).Full), nil
+		return fail(row, msgNeedInput), nil
 	}
 	if dup, err := a.exists(email); err != nil {
-		return CheckRow{}, err
+		return CheckRow{}, internalErr("list accounts", err)
 	} else if dup {
 		return fail(row, errtext.ForLine(batch.LineDupExisting).Full), nil
 	}
@@ -557,8 +569,7 @@ func (a *App) CheckBatch(text string) ([]CheckRow, error) {
 	}
 	accts, err := a.st.ListAccounts()
 	if err != nil {
-		slog.Error("list accounts", "err", err)
-		return nil, err
+		return nil, internalErr("list accounts", err)
 	}
 	existing := make([]string, len(accts))
 	for i, ac := range accts {
@@ -571,9 +582,7 @@ func (a *App) CheckBatch(text string) ([]CheckRow, error) {
 	for i, l := range lines {
 		row := CheckRow{Line: l.N, Email: l.Email}
 		if l.Status != batch.LineOK {
-			if row.Email == "" {
-				row.Email = l.Raw
-			}
+			row.Email = addressPart(l.Raw) // never anything after the separator
 			rows[i] = fail(row, errtext.ForLine(l.Status).Full)
 			a.emitEvent("batch:row", rows[i])
 			continue
@@ -593,6 +602,14 @@ func (a *App) CheckBatch(text string) ([]CheckRow, error) {
 	return rows, nil
 }
 
+// addressPart returns the trimmed text before the first ':' ';' or tab.
+func addressPart(raw string) string {
+	if i := strings.IndexAny(raw, ":;\t"); i >= 0 {
+		raw = raw[:i]
+	}
+	return strings.TrimSpace(raw)
+}
+
 func fail(row CheckRow, msg string) CheckRow {
 	row.Status, row.Message, row.Token = "error", msg, ""
 	return row
@@ -601,7 +618,6 @@ func fail(row CheckRow, msg string) CheckRow {
 func (a *App) exists(email string) (bool, error) {
 	accts, err := a.st.ListAccounts()
 	if err != nil {
-		slog.Error("list accounts", "err", err)
 		return false, err
 	}
 	for _, ac := range accts {
@@ -643,12 +659,7 @@ func (a *App) check(row CheckRow, password string, manual *ManualServer) CheckRo
 	n, err := a.login(ctx, res.Server, password)
 	if err != nil {
 		slog.Info("check failed", "email", row.Email, "server", row.Server, "err", err)
-		row = fail(row, errtext.Describe(err, res.ProviderID).Full)
-		var ie *imapclient.Error
-		if errors.As(err, &ie) && ie.Kind == imapclient.KindAuth && (res.ProviderID == "webde" || res.ProviderID == "gmx") {
-			row.Status = "warn"
-		}
-		return row
+		return failLogin(row, err, res.ProviderID)
 	}
 	sealed, err := a.box.Seal([]byte(password))
 	if err != nil {
@@ -673,6 +684,17 @@ func (a *App) check(row CheckRow, password string, manual *ManualServer) CheckRo
 
 	row.Status, row.Count, row.Token = "ok", n, tok
 	row.Message = fmt.Sprintf("Подключён · %d писем", n)
+	return row
+}
+
+// failLogin describes a login failure; an auth failure at web.de/GMX is a
+// warning (usually IMAP is switched off), everything else an error.
+func failLogin(row CheckRow, err error, providerID string) CheckRow {
+	row = fail(row, errtext.Describe(err, providerID).Full)
+	var ie *imapclient.Error
+	if errors.As(err, &ie) && ie.Kind == imapclient.KindAuth && (providerID == "webde" || providerID == "gmx") {
+		row.Status = "warn"
+	}
 	return row
 }
 
@@ -751,9 +773,10 @@ func (a *App) AddChecked(tokens []string) (int, error) {
 			continue
 		}
 		if err != nil {
-			slog.Error("add account", "email", p.email, "err", err)
 			if firstErr == nil {
-				firstErr = err
+				firstErr = internalErr("add account", err, "email", p.email)
+			} else {
+				slog.Error("add account", "email", p.email, "err", err)
 			}
 			continue
 		}
@@ -777,8 +800,7 @@ func (a *App) RemoveAccount(id int64) error {
 	}
 	a.mgr.Remove(id)
 	if err := a.st.DeleteAccount(id); err != nil && !errors.Is(err, store.ErrNotFound) {
-		slog.Error("delete account", "id", id, "err", err)
-		return err
+		return internalErr("delete account", err, "id", id)
 	}
 	slog.Info("account removed", "id", id)
 	a.emitEvent("accounts:changed")
@@ -794,34 +816,26 @@ func (a *App) UpdatePassword(id int64, password string) (CheckRow, error) {
 	}
 	acct, err := a.st.GetAccount(id)
 	if err != nil {
-		slog.Error("update password", "id", id, "err", err)
-		return CheckRow{}, err
+		return CheckRow{}, internalErr("update password", err, "id", id)
 	}
 	row := CheckRow{Line: 1, Email: acct.Email,
 		Server: net.JoinHostPort(acct.Server.Host, strconv.Itoa(acct.Server.Port))}
 	if password == "" {
-		return fail(row, errtext.ForLine(batch.LineInvalid).Full), nil
+		return fail(row, msgNeedInput), nil
 	}
 	ctx, cancel := context.WithTimeout(a.baseCtx(), checkTimeout)
 	defer cancel()
 	n, err := a.login(ctx, acct.Server, password)
 	if err != nil {
 		slog.Info("password check failed", "id", id, "err", err)
-		row = fail(row, errtext.Describe(err, acct.ProviderID).Full)
-		var ie *imapclient.Error
-		if errors.As(err, &ie) && ie.Kind == imapclient.KindAuth && (acct.ProviderID == "webde" || acct.ProviderID == "gmx") {
-			row.Status = "warn"
-		}
-		return row, nil
+		return failLogin(row, err, acct.ProviderID), nil
 	}
 	sealed, err := a.box.Seal([]byte(password))
 	if err != nil {
-		slog.Error("seal password", "err", err)
-		return CheckRow{}, err
+		return CheckRow{}, internalErr("seal password", err)
 	}
 	if err := a.st.UpdatePassword(id, sealed); err != nil {
-		slog.Error("store password", "id", id, "err", err)
-		return CheckRow{}, err
+		return CheckRow{}, internalErr("store password", err, "id", id)
 	}
 	a.mgr.Add(id) // no-op if running
 	a.mgr.Retry(id)

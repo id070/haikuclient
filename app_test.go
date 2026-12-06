@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"fmt"
 	"io"
 	"log"
 	"math/big"
@@ -532,4 +533,91 @@ func selfSignedCert(t *testing.T) tls.Certificate {
 		t.Fatal(err)
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+func TestCheckBatchNeverEchoesPasswords(t *testing.T) {
+	ts := newTestServer(t)
+	env := newEnv(t, ts)
+	rows, err := env.app.CheckBatch("foo bar@web.de:Secret123\nnot-an-email;Secret123\nplain\tSecret123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := append([]CheckRow(nil), rows...)
+	for _, ev := range env.events("batch:row") {
+		all = append(all, ev[0].(CheckRow))
+	}
+	for _, r := range all {
+		if strings.Contains(fmt.Sprintf("%+v", r), "Secret123") {
+			t.Errorf("row leaks password: %+v", r)
+		}
+	}
+	if rows[1].Email != "not-an-email" || rows[2].Email != "plain" {
+		t.Errorf("emails = %q, %q", rows[1].Email, rows[2].Email)
+	}
+}
+
+func TestStoreFailureIsFixedText(t *testing.T) {
+	ts := newTestServer(t)
+	env := newEnv(t, ts)
+	id := env.addAccount(t)
+	env.st.Close()
+	const want = "Внутренняя ошибка. Подробности в журнале"
+	if _, err := env.app.ListAccounts(); err == nil || err.Error() != want {
+		t.Errorf("ListAccounts err = %v", err)
+	}
+	if _, err := env.app.ListMessages(0); err == nil || err.Error() != want {
+		t.Errorf("ListMessages err = %v", err)
+	}
+	if _, err := env.app.CheckBatch("a@b.de:x"); err == nil || err.Error() != want {
+		t.Errorf("CheckBatch err = %v", err)
+	}
+	if err := env.app.RemoveAccount(id); err == nil || err.Error() != want {
+		t.Errorf("RemoveAccount err = %v", err)
+	}
+	if _, err := env.app.UpdatePassword(id, "pw"); err == nil || err.Error() != want {
+		t.Errorf("UpdatePassword err = %v", err)
+	}
+}
+
+func TestCheckOneInvalidInput(t *testing.T) {
+	ts := newTestServer(t)
+	env := newEnv(t, ts)
+	row, err := env.app.CheckOne("nope", "pw", nil)
+	if err != nil || row.Status != "error" || row.Message != "Введите адрес и пароль" {
+		t.Errorf("row = %+v, %v", row, err)
+	}
+	if err := env.app.OpenURL("javascript:x"); err == nil || err.Error() != "Ссылка не поддерживается" {
+		t.Errorf("OpenURL err = %v", err)
+	}
+	var opened string
+	env.app.openURL = func(u string) { opened = u }
+	if err := env.app.OpenURL("  https://x.de/a  "); err != nil || opened != "https://x.de/a" {
+		t.Errorf("opened %q, %v", opened, err)
+	}
+}
+
+func TestSaveAttachmentCancelAndWriteFailure(t *testing.T) {
+	ts := newTestServer(t)
+	ts.appendMsg(t, "INBOX", "From: a@b.de\r\nTo: "+testUser+"\r\nSubject: Anh\r\nMIME-Version: 1.0\r\n"+
+		"Content-Type: multipart/mixed; boundary=XX\r\n\r\n--XX\r\nContent-Type: text/plain\r\n\r\nhi\r\n"+
+		"--XX\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"a.bin\"\r\n\r\ndata\r\n--XX--\r\n")
+	env := newEnv(t, ts)
+	id := env.addAccount(t)
+	msgID := env.sync(t, id)
+	env.app.saveDialog = func(string) (string, error) { return "", nil }
+	if err := env.app.SaveAttachment(msgID, 0); err != nil {
+		t.Errorf("cancel: err = %v", err)
+	}
+	env.app.saveDialog = func(string) (string, error) { return filepath.Join(t.TempDir(), "no", "dir", "a.bin"), nil }
+	if err := env.app.SaveAttachment(msgID, 0); err == nil || err.Error() != "Не удалось сохранить файл" {
+		t.Errorf("write failure: err = %v", err)
+	}
+	p := filepath.Join(t.TempDir(), "a.bin")
+	env.app.saveDialog = func(string) (string, error) { return p, nil }
+	if err := env.app.SaveAttachment(msgID, 0); err != nil {
+		t.Errorf("save: %v", err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "data" {
+		t.Errorf("saved %q", b)
+	}
 }
