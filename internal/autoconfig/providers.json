@@ -1,0 +1,239 @@
+[
+  {
+    "id": "webde",
+    "name": "WEB.DE",
+    "domains": [
+      "web.de"
+    ],
+    "mxSuffixes": [
+      "web.de"
+    ],
+    "host": "imap.web.de",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.thunderbird.net/v1.1/web.de ; https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html"
+  },
+  {
+    "id": "gmx",
+    "name": "GMX",
+    "domains": [
+      "gmx.de",
+      "gmx.net",
+      "gmx.at",
+      "gmx.ch"
+    ],
+    "mxSuffixes": [
+      "gmx.net"
+    ],
+    "host": "imap.gmx.net",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.thunderbird.net/v1.1/gmx.de"
+  },
+  {
+    "id": "tonline",
+    "name": "T-Online",
+    "domains": [
+      "t-online.de",
+      "magenta.de"
+    ],
+    "mxSuffixes": [
+      "t-online.de"
+    ],
+    "host": "secureimap.t-online.de",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.thunderbird.net/v1.1/t-online.de ; https://autoconfig.thunderbird.net/v1.1/magenta.de"
+  },
+  {
+    "id": "freenet",
+    "name": "freenet.de",
+    "domains": [
+      "freenet.de"
+    ],
+    "mxSuffixes": [
+      "freenet.de"
+    ],
+    "host": "mx.freenet.de",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.freenet.de/mail/config-v1.1.xml"
+  },
+  {
+    "id": "posteo",
+    "name": "Posteo",
+    "domains": [
+      "posteo.de",
+      "posteo.net"
+    ],
+    "mxSuffixes": [
+      "posteo.de"
+    ],
+    "host": "posteo.de",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.thunderbird.net/v1.1/posteo.de"
+  },
+  {
+    "id": "mailboxorg",
+    "name": "mailbox.org",
+    "domains": [
+      "mailbox.org"
+    ],
+    "mxSuffixes": [
+      "mailbox.org"
+    ],
+    "host": "imap.mailbox.org",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.mailbox.org/mail/config-v1.1.xml"
+  },
+  {
+    "id": "ionos",
+    "name": "IONOS / 1&1",
+    "domains": [
+      "ionos.de",
+      "1und1.de",
+      "online.de"
+    ],
+    "mxSuffixes": [
+      "ionos.de",
+      "kundenserver.de"
+    ],
+    "host": "imap.ionos.de",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "task brief; unverified against IONOS docs (ISPDB https://autoconfig.thunderbird.net/v1.1/online.de lists imap.1und1.de; ionos.com help lists imap.ionos.com)"
+  },
+  {
+    "id": "strato",
+    "name": "STRATO",
+    "domains": [
+      "strato.de"
+    ],
+    "mxSuffixes": [
+      "rzone.de"
+    ],
+    "host": "imap.strato.de",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.thunderbird.net/v1.1/strato.de"
+  },
+  {
+    "id": "arcor",
+    "name": "Arcor",
+    "domains": [
+      "arcor.de"
+    ],
+    "mxSuffixes": [],
+    "host": "imap.vodafonemail.de",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.thunderbird.net/v1.1/arcor.de"
+  },
+  {
+    "id": "mailde",
+    "name": "mail.de",
+    "domains": [
+      "mail.de"
+    ],
+    "mxSuffixes": [
+      "mail.de"
+    ],
+    "host": "imap.mail.de",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.mail.de/mail/config-v1.1.xml"
+  },
+  {
+    "id": "vodafone",
+    "name": "Vodafone Mail",
+    "domains": [
+      "vodafonemail.de"
+    ],
+    "mxSuffixes": [
+      "vodafonemail.de"
+    ],
+    "host": "imap.vodafonemail.de",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.thunderbird.net/v1.1/vodafonemail.de"
+  },
+  {
+    "id": "google",
+    "name": "Google Mail",
+    "domains": [
+      "gmail.com",
+      "googlemail.com"
+    ],
+    "mxSuffixes": [
+      "google.com",
+      "googlemail.com"
+    ],
+    "host": "imap.gmail.com",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.thunderbird.net/v1.1/gmail.com"
+  },
+  {
+    "id": "yahoo",
+    "name": "Yahoo Mail",
+    "domains": [
+      "yahoo.de",
+      "yahoo.com"
+    ],
+    "mxSuffixes": [
+      "yahoodns.net"
+    ],
+    "host": "imap.mail.yahoo.com",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": false,
+    "source": "https://autoconfig.thunderbird.net/v1.1/yahoo.de"
+  },
+  {
+    "id": "microsoft",
+    "name": "Microsoft (Outlook.com)",
+    "domains": [
+      "outlook.de",
+      "outlook.com",
+      "hotmail.de",
+      "hotmail.com",
+      "live.de"
+    ],
+    "mxSuffixes": [
+      "protection.outlook.com"
+    ],
+    "host": "outlook.office365.com",
+    "port": 993,
+    "security": "tls",
+    "username": "%EMAILADDRESS%",
+    "oauthOnly": true,
+    "source": "https://autoconfig.thunderbird.net/v1.1/outlook.com"
+  }
+]
