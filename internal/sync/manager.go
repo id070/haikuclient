@@ -19,6 +19,10 @@ type Events interface {
 	MessagesAdded(accountID int64, msgs []store.Message, initial bool)
 	MessagesRemoved(accountID int64)
 	AccountChanged(accountID int64) // status/error/unread changed
+	// Checked reports that a check of the account just finished: the first
+	// passes after connecting, every later INBOX (and, when due, spam) pass,
+	// or a failed connection attempt.
+	Checked(accountID int64)
 }
 
 // Options tunes the sync loop. Zero fields are replaced by DefaultOptions.
@@ -158,6 +162,16 @@ func (m *Manager) Refresh() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, s := range m.syncers {
+		poke(s.wake)
+	}
+}
+
+// RefreshAccount makes one account's syncer sync INBOX and spam now, or
+// reconnect now if it is waiting out a backoff. A paused account stays paused.
+func (m *Manager) RefreshAccount(accountID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.syncers[accountID]; s != nil {
 		poke(s.wake)
 	}
 }

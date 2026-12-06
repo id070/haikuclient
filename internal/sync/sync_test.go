@@ -107,6 +107,7 @@ type recorder struct {
 	added   []addedCall
 	removed int
 	changed int
+	checked int
 }
 
 func (r *recorder) MessagesAdded(id int64, msgs []store.Message, initial bool) {
@@ -125,6 +126,18 @@ func (r *recorder) AccountChanged(int64) {
 	r.mu.Lock()
 	r.changed++
 	r.mu.Unlock()
+}
+
+func (r *recorder) Checked(int64) {
+	r.mu.Lock()
+	r.checked++
+	r.mu.Unlock()
+}
+
+func (r *recorder) checkedCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.checked
 }
 
 // find reports whether a MessagesAdded call matches.
@@ -428,6 +441,31 @@ func TestManagerJunkPolled(t *testing.T) {
 			return c.account == id && m.Junk && m.Subject == "spammy" && !c.initial
 		})
 	})
+}
+
+func TestManagerRefreshAccount(t *testing.T) {
+	ts := newTestServer(t)
+	ts.createMailbox(t, "Spam")
+	st, _ := newStore(t)
+	id := addAccount(t, st, ts, testPass)
+	ev := &recorder{}
+	var dials atomic.Int32
+	opt := testOptions(ts, &dials, 0)
+	opt.PollJunk = time.Hour // only a refresh checks spam
+	opt.IdleRestart = time.Hour
+	m := startManager(t, st, ev, opt)
+
+	waitFor(t, 2*time.Second, "first check", func() bool { return ev.checkedCount() >= 1 })
+	before := ev.checkedCount()
+	ts.appendMsg(t, "Spam", rawMsg("spammy"))
+	m.RefreshAccount(id + 1) // another account: no effect, no panic
+	m.RefreshAccount(id)
+	waitFor(t, 2*time.Second, "refreshed spam", func() bool {
+		return ev.find(func(c addedCall, m store.Message) bool {
+			return c.account == id && m.Junk && m.Subject == "spammy"
+		})
+	})
+	waitFor(t, 2*time.Second, "checked after refresh", func() bool { return ev.checkedCount() > before })
 }
 
 func TestManagerReconnectNoDuplicates(t *testing.T) {

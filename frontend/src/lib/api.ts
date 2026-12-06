@@ -22,6 +22,7 @@ export interface Backend {
   OpenMessage(id: number): Promise<MessageView>
   OpenURL(url: string): Promise<void>
   Refresh(): Promise<void>
+  RefreshAccount(id: number): Promise<void>
   RemoveAccount(id: number): Promise<void>
   SaveAttachment(messageID: number, index: number): Promise<void>
   ShowImages(id: number, always: boolean): Promise<MessageView>
@@ -40,6 +41,7 @@ const real: Backend = {
   OpenMessage: App.OpenMessage,
   OpenURL: App.OpenURL,
   Refresh: App.Refresh,
+  RefreshAccount: App.RefreshAccount,
   RemoveAccount: App.RemoveAccount,
   SaveAttachment: App.SaveAttachment,
   ShowImages: App.ShowImages,
@@ -62,6 +64,7 @@ export const listMessages = (accountID: number) => backend.then((b) => b.ListMes
 export const openMessage = (id: number) => backend.then((b) => b.OpenMessage(id))
 export const openURL = (url: string) => backend.then((b) => b.OpenURL(url))
 export const refresh = () => backend.then((b) => b.Refresh())
+export const refreshAccount = (id: number) => backend.then((b) => b.RefreshAccount(id))
 export const removeAccount = (id: number) => backend.then((b) => b.RemoveAccount(id))
 export const saveAttachment = (messageID: number, index: number) =>
   backend.then((b) => b.SaveAttachment(messageID, index))
@@ -85,6 +88,7 @@ export const onAccountsChanged = (cb: () => void) => on('accounts:changed', () =
 export const onMessagesAdded = (cb: (ms: Message[]) => void) =>
   on('messages:added', (ms: Message[] | null) => cb(ms ?? []))
 export const onMessagesRemoved = (cb: (accountID: number) => void) => on('messages:removed', cb)
+export const onAccountChecked = (cb: (accountID: number) => void) => on('account:checked', cb)
 export const onBatchRow = (cb: (row: CheckRow) => void) => on('batch:row', cb)
 
 // Bound Go methods reject with the error text as a plain string.

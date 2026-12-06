@@ -34,6 +34,10 @@ export function Refresh() {
   return window['go']['main']['App']['Refresh']();
 }
 
+export function RefreshAccount(arg1) {
+  return window['go']['main']['App']['RefreshAccount'](arg1);
+}
+
 export function RemoveAccount(arg1) {
   return window['go']['main']['App']['RemoveAccount'](arg1);
 }

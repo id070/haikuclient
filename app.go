@@ -109,6 +109,7 @@ type manager interface {
 	Add(accountID int64)
 	Remove(accountID int64)
 	Refresh()
+	RefreshAccount(accountID int64)
 	Retry(accountID int64)
 }
 
@@ -852,6 +853,14 @@ func (a *App) Refresh() {
 	}
 }
 
+// RefreshAccount makes one mailbox sync now. "account:checked" with its id
+// follows once the check is done, successful or not.
+func (a *App) RefreshAccount(id int64) {
+	if a.mgr != nil {
+		a.mgr.RefreshAccount(id)
+	}
+}
+
 // syncEvents forwards mailsync notifications as Wails events. It is a
 // separate type so these methods are not bound to the frontend.
 type syncEvents struct{ a *App }
@@ -877,3 +886,4 @@ func (e syncEvents) MessagesAdded(accountID int64, msgs []store.Message, initial
 
 func (e syncEvents) MessagesRemoved(accountID int64) { e.a.emitEvent("messages:removed", accountID) }
 func (e syncEvents) AccountChanged(int64)            { e.a.emitEvent("accounts:changed") }
+func (e syncEvents) Checked(accountID int64)         { e.a.emitEvent("account:checked", accountID) }

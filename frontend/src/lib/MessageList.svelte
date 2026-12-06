@@ -11,8 +11,23 @@
     loading: boolean
     onSelect: (m: Message) => void
     onOpen: (m: Message) => void
+    refreshing: boolean
+    canRefresh: boolean
+    onRefresh: () => void
   }
-  let { messages, title, updated, selectedId, now, loading, onSelect, onOpen }: Props = $props()
+  let {
+    messages,
+    title,
+    updated,
+    selectedId,
+    now,
+    loading,
+    onSelect,
+    onOpen,
+    refreshing,
+    canRefresh,
+    onRefresh,
+  }: Props = $props()
 
   let list = $state<HTMLUListElement>()
 
@@ -55,7 +70,32 @@
 <section class="list" aria-label="Письма">
   <div class="head">
     <h1>{title}</h1>
-    {#if updated}<span class="updated">{updated}</span>{/if}
+    <div class="status">
+      {#if refreshing}
+        <span class="updated" role="status">проверяю…</span>
+      {:else if updated}
+        <span class="updated">{updated}</span>
+      {/if}
+      <button
+        class="refresh"
+        class:spin={refreshing}
+        aria-label={title === 'Все ящики' ? 'Обновить все ящики' : `Обновить ${title}`}
+        title={canRefresh ? 'Обновить' : 'Ящик остановлен — проверьте пароль'}
+        disabled={!canRefresh || refreshing}
+        onclick={onRefresh}
+      >
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3.2h-3.2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+    </div>
   </div>
 
   {#if messages.length === 0}
@@ -117,6 +157,51 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .status {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .refresh {
+    all: unset;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .refresh:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .refresh:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .refresh:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  .refresh.spin {
+    opacity: 1;
+    color: var(--accent);
+  }
+  .refresh.spin svg {
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .refresh.spin svg {
+      animation: none;
+    }
   }
   .updated {
     flex: none;

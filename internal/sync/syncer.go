@@ -63,6 +63,7 @@ func (s *syncer) run(ctx context.Context) {
 		if !errors.Is(err, errRecorded) {
 			s.recordError(err)
 		}
+		s.m.ev.Checked(s.id)
 		if !s.sleep(ctx) {
 			return
 		}
@@ -175,6 +176,7 @@ func (s *syncer) session(ctx context.Context, acct store.Account) error {
 	}
 	release()
 	s.backoff = 0
+	m.ev.Checked(s.id)
 	nextJunk := time.Now().Add(opt.PollJunk)
 	junkFailed := false // an error from a spam poll is on the account
 
@@ -215,6 +217,7 @@ func (s *syncer) session(ctx context.Context, acct store.Account) error {
 				m.ev.AccountChanged(s.id)
 			}
 		}
+		m.ev.Checked(s.id)
 	}
 }
 

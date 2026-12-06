@@ -50,6 +50,39 @@
         : `обновлено ${formatClock(updatedAt)}`,
   )
 
+  // Manual refresh of the shown mailbox (or all of them). The button spins
+  // until every target reports account:checked, or 30 s pass.
+  let refreshing = $state<number[]>([])
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  const refreshTargets = $derived(
+    accounts.filter((a) => (filter === 0 || a.ID === filter) && !a.Paused).map((a) => a.ID),
+  )
+
+  async function startRefresh() {
+    if (refreshing.length > 0 || refreshTargets.length === 0) return
+    refreshing = refreshTargets
+    clearTimeout(refreshTimer)
+    refreshTimer = setTimeout(() => (refreshing = []), 30_000)
+    try {
+      if (filter === 0) await api.refresh()
+      else await api.refreshAccount(filter)
+    } catch (e) {
+      refreshing = []
+      showError(e)
+    }
+  }
+
+  function onChecked(accountID: number) {
+    const shown = filter === 0 || filter === accountID
+    if (shown && !accounts.find((a) => a.ID === accountID)?.ErrShort) {
+      updatedAt = new Date()
+      now = updatedAt
+    }
+    if (!refreshing.includes(accountID)) return
+    refreshing = refreshing.filter((id) => id !== accountID)
+    if (refreshing.length === 0) clearTimeout(refreshTimer)
+  }
+
   function byDateDesc(a: Message, b: Message) {
     return b.Date.localeCompare(a.Date) || b.ID - a.ID
   }
@@ -63,6 +96,9 @@
       accounts = await api.listAccounts()
       accountsLoaded = true
       if (filter !== 0 && !accounts.some((a) => a.ID === filter)) filter = 0
+      // A removed or paused mailbox will not report back.
+      if (refreshing.length > 0)
+        refreshing = refreshing.filter((id) => accounts.some((a) => a.ID === id && !a.Paused))
     } catch (e) {
       showError(e)
     }
@@ -184,11 +220,13 @@
       api.onAccountsChanged(loadAccounts),
       api.onMessagesAdded(onAdded),
       api.onMessagesRemoved(onRemoved),
+      api.onAccountChecked(onChecked),
     ]
     const clock = setInterval(() => (now = new Date()), 30_000)
     return () => {
       offs.forEach((off) => off())
       clearInterval(clock)
+      clearTimeout(refreshTimer)
     }
   })
 </script>
@@ -220,6 +258,9 @@
         loading={listLoading}
         onSelect={(m) => (selectedId = m.ID)}
         onOpen={open}
+        refreshing={refreshing.length > 0}
+        canRefresh={refreshTargets.length > 0}
+        onRefresh={startRefresh}
       />
       <Reader
         message={openedMessage}

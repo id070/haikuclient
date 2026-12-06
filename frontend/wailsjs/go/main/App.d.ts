@@ -18,6 +18,8 @@ export function OpenURL(arg1:string):Promise<void>;
 
 export function Refresh():Promise<void>;
 
+export function RefreshAccount(arg1:number):Promise<void>;
+
 export function RemoveAccount(arg1:number):Promise<void>;
 
 export function SaveAttachment(arg1:number,arg2:number):Promise<void>;

@@ -193,7 +193,12 @@ export function createMock(): Backend {
     async OpenURL(url) {
       console.info('OpenURL', url)
     },
-    async Refresh() {},
+    async Refresh() {
+      for (const a of accounts) if (!a.Paused) setTimeout(() => emit('account:checked', a.ID), 900)
+    },
+    async RefreshAccount(id) {
+      setTimeout(() => emit('account:checked', id), 900)
+    },
     async RemoveAccount(id) {
       accounts = accounts.filter((a) => a.ID !== id)
       messages = messages.filter((m) => m.AccountID !== id)
