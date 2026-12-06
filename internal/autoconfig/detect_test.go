@@ -288,3 +288,44 @@ func TestDetectStepTimeout(t *testing.T) {
 		t.Fatalf("took %v", el)
 	}
 }
+
+func TestDefaultProviderURLsCarryEmail(t *testing.T) {
+	u := defaultProviderURLs("foo.example", "a@foo.example")
+	if u[0] != "https://autoconfig.foo.example/mail/config-v1.1.xml?emailaddress=a%40foo.example" {
+		t.Fatal(u[0])
+	}
+}
+
+func TestDetectDefaultProviderURLsUsed(t *testing.T) {
+	var got []string
+	h := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		got = append(got, r.URL.String())
+		return nil, errors.New("x")
+	})}
+	d := newDet(h, fakeResolver{}, noProbe)
+	d.ProviderURLs = nil
+	d.Detect(context.Background(), "a@foo.example")
+	found := false
+	for _, u := range got {
+		if strings.Contains(u, "autoconfig.foo.example") && strings.Contains(u, "emailaddress=a%40foo.example") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal(got)
+	}
+}
+
+func TestDetectCancelledReturnsCtxErr(t *testing.T) {
+	h, _ := failingHTTP()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	d := newDet(h, fakeResolver{}, noProbe)
+	if _, err := d.Detect(ctx, "a@foo.example"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

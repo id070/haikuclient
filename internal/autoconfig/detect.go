@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -46,17 +47,16 @@ type Detector struct {
 
 func NewDetector(c Cache) *Detector {
 	d := &Detector{
-		HTTP:        &http.Client{},
+		HTTP: &http.Client{CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+			if req.URL.Scheme != "https" {
+				return errors.New("autoconfig: refusing non-https redirect")
+			}
+			return nil
+		}},
 		Resolver:    net.DefaultResolver,
 		Cache:       c,
 		ISPDBBase:   defaultISPDBBase,
 		StepTimeout: defaultStepTimeout,
-		ProviderURLs: func(domain string) []string {
-			return []string{
-				"https://autoconfig." + domain + "/mail/config-v1.1.xml",
-				"https://" + domain + "/.well-known/autoconfig/mail/config-v1.1.xml",
-			}
-		},
 	}
 	d.Probe = d.defaultProbe
 	return d
@@ -111,8 +111,14 @@ func (d *Detector) network(ctx context.Context, email, domain string) (Result, e
 		return Result{Server: s, Source: "ispdb"}, nil
 	}
 	// Provider-hosted autoconfig.
-	if d.ProviderURLs != nil {
-		for _, u := range d.ProviderURLs(domain) {
+	{
+		var urls []string
+		if d.ProviderURLs != nil {
+			urls = d.ProviderURLs(domain)
+		} else {
+			urls = defaultProviderURLs(domain, email)
+		}
+		for _, u := range urls {
 			if s, ok := d.fetchConfig(ctx, u, email); ok {
 				return Result{Server: s, Source: "provider"}, nil
 			}
@@ -166,7 +172,18 @@ func (d *Detector) network(ctx context.Context, email, domain string) (Result, e
 			}
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	return Result{}, ErrNotFound
+}
+
+// defaultProviderURLs lists the provider-hosted autoconfig locations.
+func defaultProviderURLs(domain, email string) []string {
+	return []string{
+		"https://autoconfig." + domain + "/mail/config-v1.1.xml?emailaddress=" + url.QueryEscape(email),
+		"https://" + domain + "/.well-known/autoconfig/mail/config-v1.1.xml",
+	}
 }
 
 func (d *Detector) viaMX(ctx context.Context, email, domain string) (Result, bool, error) {
