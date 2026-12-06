@@ -51,11 +51,11 @@ func isUnique(err error) bool {
 // affected maps a zero-row update/delete to ErrNotFound.
 func affected(res sql.Result, err error) error {
 	if err != nil {
-		return err
+		return fmt.Errorf("store: exec: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("store: rows affected: %w", err)
 	}
 	if n == 0 {
 		return ErrNotFound

@@ -3,6 +3,8 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/id070/haikuclient/internal/autoconfig"
@@ -41,22 +43,23 @@ func scanAccount(r scanner) (Account, error) {
 // AddAccount inserts a and returns its id. ColorIndex is the first unused 0..7,
 // else id%8. A duplicate email yields ErrDuplicate.
 func (s *Store) AddAccount(a Account) (int64, error) {
+	a.Email = strings.ToLower(strings.TrimSpace(a.Email))
 	tx, err := s.db.Begin()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("store: AddAccount: %w", err)
 	}
 	defer tx.Rollback()
 
 	rows, err := tx.Query(`SELECT color_index FROM accounts`)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("store: AddAccount: %w", err)
 	}
 	var used [8]bool
 	for rows.Next() {
 		var c int
 		if err := rows.Scan(&c); err != nil {
 			rows.Close()
-			return 0, err
+			return 0, fmt.Errorf("store: AddAccount: %w", err)
 		}
 		if c >= 0 && c < 8 {
 			used[c] = true
@@ -64,7 +67,7 @@ func (s *Store) AddAccount(a Account) (int64, error) {
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("store: AddAccount: %w", err)
 	}
 	color := -1
 	for i, u := range used {
@@ -86,15 +89,15 @@ func (s *Store) AddAccount(a Account) (int64, error) {
 		if isUnique(err) {
 			return 0, ErrDuplicate
 		}
-		return 0, err
+		return 0, fmt.Errorf("store: AddAccount: %w", err)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("store: AddAccount: %w", err)
 	}
 	if color < 0 {
 		if _, err := tx.Exec(`UPDATE accounts SET color_index=? WHERE id=?`, int(id%8), id); err != nil {
-			return 0, err
+			return 0, fmt.Errorf("store: AddAccount: %w", err)
 		}
 	}
 	return id, tx.Commit()
@@ -110,14 +113,14 @@ func maxInt(a, b int) int {
 func (s *Store) ListAccounts() ([]Account, error) {
 	rows, err := s.db.Query(`SELECT ` + accountCols + ` FROM accounts ORDER BY created_at, id`)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("store: ListAccounts: %w", err)
 	}
 	defer rows.Close()
 	var out []Account
 	for rows.Next() {
 		a, err := scanAccount(rows)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("store: ListAccounts: %w", err)
 		}
 		out = append(out, a)
 	}
@@ -129,7 +132,10 @@ func (s *Store) GetAccount(id int64) (Account, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, ErrNotFound
 	}
-	return a, err
+	if err != nil {
+		return Account{}, fmt.Errorf("store: GetAccount: %w", err)
+	}
+	return a, nil
 }
 
 func (s *Store) DeleteAccount(id int64) error {

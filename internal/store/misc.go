@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/id070/haikuclient/internal/autoconfig"
@@ -16,7 +17,7 @@ func (s *Store) GetBody(messageID int64) ([]byte, bool, error) {
 		return nil, false, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, false, fmt.Errorf("store: GetBody: %w", err)
 	}
 	return raw, true, nil
 }
@@ -27,7 +28,10 @@ func (s *Store) PutBody(messageID int64, raw []byte) error {
 	}
 	_, err := s.db.Exec(`INSERT INTO bodies (message_id, raw) VALUES (?,?)
 		ON CONFLICT(message_id) DO UPDATE SET raw=excluded.raw`, messageID, raw)
-	return err
+	if err != nil {
+		return fmt.Errorf("store: PutBody: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) GetAutoconfig(domain string) (autoconfig.Result, bool, error) {
@@ -40,7 +44,7 @@ func (s *Store) GetAutoconfig(domain string) (autoconfig.Result, bool, error) {
 		return autoconfig.Result{}, false, nil
 	}
 	if err != nil {
-		return autoconfig.Result{}, false, err
+		return autoconfig.Result{}, false, fmt.Errorf("store: GetAutoconfig: %w", err)
 	}
 	r.Server.Security = autoconfig.Security(sec)
 	return r, true, nil
@@ -52,17 +56,26 @@ func (s *Store) PutAutoconfig(domain string, r autoconfig.Result) error {
 		security=excluded.security, username=excluded.username, source=excluded.source,
 		provider_id=excluded.provider_id`,
 		domain, r.Server.Host, r.Server.Port, string(r.Server.Security), r.Server.Username, r.Source, r.ProviderID)
-	return err
+	if err != nil {
+		return fmt.Errorf("store: PutAutoconfig: %w", err)
+	}
+	return nil
 }
 
 // AllowImages remembers that remote images are allowed for sender.
 func (s *Store) AllowImages(sender string) error {
 	_, err := s.db.Exec(`INSERT OR IGNORE INTO allowed_images (sender) VALUES (?)`, strings.ToLower(sender))
-	return err
+	if err != nil {
+		return fmt.Errorf("store: AllowImages: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) ImagesAllowed(sender string) (bool, error) {
 	var n int
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM allowed_images WHERE sender=?`, strings.ToLower(sender)).Scan(&n)
-	return n > 0, err
+	if err != nil {
+		return false, fmt.Errorf("store: ImagesAllowed: %w", err)
+	}
+	return n > 0, nil
 }

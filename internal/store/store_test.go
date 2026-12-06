@@ -49,6 +49,9 @@ func TestAccountsCRUD(t *testing.T) {
 	if _, err := s.AddAccount(acct("a@x.de")); !errors.Is(err, ErrDuplicate) {
 		t.Fatalf("want ErrDuplicate, got %v", err)
 	}
+	if _, err := s.AddAccount(acct("A@X.de")); !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("case-insensitive: want ErrDuplicate, got %v", err)
+	}
 	l, err := s.ListAccounts()
 	if err != nil || len(l) != 2 || l[0].ID != a || l[1].ID != b {
 		t.Fatalf("list %v %v", l, err)
@@ -277,5 +280,29 @@ func TestAllowImagesCaseInsensitive(t *testing.T) {
 		if ok, err := s.ImagesAllowed(q); !ok || err != nil {
 			t.Fatal(q, ok, err)
 		}
+	}
+}
+
+func TestEnsureFolderRenameResets(t *testing.T) {
+	s := newStore(t)
+	a := mustAdd(t, s, "a@x")
+	f, _ := s.EnsureFolder(a, "junk", "Unbekannt")
+	s.InsertMessages(f.ID, msgs(1, 2, time.Now()))
+	s.ResetFolder(f.ID, 5)
+	s.InsertMessages(f.ID, msgs(1, 2, time.Now()))
+	s.SetBootstrapped(f.ID)
+	same, _ := s.EnsureFolder(a, "junk", "Unbekannt")
+	if same.UIDValidity != 5 || !same.Bootstrapped {
+		t.Fatalf("same name must be unchanged: %+v", same)
+	}
+	if u, _ := s.FolderUIDs(f.ID); len(u) != 2 {
+		t.Fatal(u)
+	}
+	g, err := s.EnsureFolder(a, "junk", "Spam")
+	if err != nil || g.ID != f.ID || g.Name != "Spam" || g.UIDValidity != 0 || g.Bootstrapped {
+		t.Fatalf("%+v %v", g, err)
+	}
+	if u, _ := s.FolderUIDs(f.ID); len(u) != 0 {
+		t.Fatal(u)
 	}
 }
