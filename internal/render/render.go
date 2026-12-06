@@ -3,12 +3,14 @@
 package render
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"html"
 	"io"
+	"mime/multipart"
 	"net/url"
 	"regexp"
 	"strings"
@@ -16,8 +18,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/emersion/go-message"
-	_ "github.com/emersion/go-message/charset"
+	"github.com/emersion/go-message/charset"
 	"github.com/emersion/go-message/mail"
+	"github.com/emersion/go-message/textproto"
 	"golang.org/x/text/encoding/charmap"
 )
 
@@ -40,6 +43,7 @@ type Rendered struct {
 type leaf struct {
 	ctype    string // lower-case media type
 	filename string
+	charset  string
 	cid      string
 	attach   bool // Content-Disposition: attachment
 	data     []byte
@@ -53,15 +57,14 @@ func Parse(raw []byte) (Rendered, error) {
 		return Rendered{}, errors.New("render: empty message")
 	}
 	var r Rendered
-	e, err := message.Read(bytes.NewReader(raw))
-	if e == nil {
+	h, body, ok := readTop(raw)
+	if !ok {
 		// Not even parseable headers: show the raw text.
 		r.Body = plainToHTML(toUTF8NoCharset(raw))
 		return r, nil
 	}
-	_ = err // unknown charset/encoding errors still give a usable entity
-	fillHeaders(&r, e)
-	leaves := walk(e, 0)
+	fillHeaders(&r, h)
+	leaves := walk(h, body, 0)
 	bodies, atts := classify(leaves)
 	var frags []string
 	anyRemote := false
@@ -70,7 +73,7 @@ func Parse(raw []byte) (Rendered, error) {
 		if l.ctype == "text/html" {
 			text = substituteCID(text, leaves)
 			s := sanitizeHTML(text)
-			if hasRemote(s, text) {
+			if hasRemote(s) {
 				anyRemote = true
 			}
 			frags = append(frags, s)
@@ -90,11 +93,11 @@ func Parse(raw []byte) (Rendered, error) {
 
 // ExtractAttachment returns the index-th attachment as listed by Parse.
 func ExtractAttachment(raw []byte, index int) (string, []byte, error) {
-	e, _ := message.Read(bytes.NewReader(raw))
-	if e == nil {
+	h, body, ok := readTop(raw)
+	if !ok {
 		return "", nil, errors.New("render: unparseable message")
 	}
-	_, atts := classify(walk(e, 0))
+	_, atts := classify(walk(h, body, 0))
 	if index < 0 || index >= len(atts) {
 		return "", nil, fmt.Errorf("render: attachment %d not found", index)
 	}
@@ -109,12 +112,12 @@ func attName(l leaf, i int) string {
 	return fmt.Sprintf("attachment-%d", i+1)
 }
 
-func fillHeaders(r *Rendered, e *message.Entity) {
-	h := mail.Header{Header: e.Header}
+func fillHeaders(r *Rendered, mh message.Header) {
+	h := mail.Header{Header: mh}
 	if s, err := h.Subject(); err == nil {
 		r.Subject = s
 	} else {
-		r.Subject = e.Header.Get("Subject")
+		r.Subject = mh.Get("Subject")
 	}
 	if d, err := h.Date(); err == nil {
 		r.Date = d
@@ -122,7 +125,7 @@ func fillHeaders(r *Rendered, e *message.Entity) {
 	if from, err := h.AddressList("From"); err == nil && len(from) > 0 {
 		r.FromName, r.FromAddr = from[0].Name, from[0].Address
 	} else {
-		r.FromAddr = e.Header.Get("From")
+		r.FromAddr = mh.Get("From")
 	}
 	if to, err := h.AddressList("To"); err == nil && len(to) > 0 {
 		parts := make([]string, len(to))
@@ -135,36 +138,48 @@ func fillHeaders(r *Rendered, e *message.Entity) {
 		}
 		r.To = strings.Join(parts, ", ")
 	} else {
-		r.To = e.Header.Get("To")
+		r.To = mh.Get("To")
 	}
 }
 
-// walk flattens the MIME tree. multipart/alternative keeps only the best branch.
-func walk(e *message.Entity, depth int) []leaf {
+func readTop(raw []byte) (message.Header, io.Reader, bool) {
+	br := bufio.NewReader(bytes.NewReader(raw))
+	th, err := textproto.ReadHeader(br)
+	if err != nil {
+		return message.Header{}, nil, false
+	}
+	return message.Header{Header: th}, br, true
+}
+
+// walk flattens the MIME tree. multipart/alternative keeps only the best
+// branch. Parts are decoded by Content-Transfer-Encoding only; charset
+// conversion is applied for body text parts in decodeText, so attachments
+// stay byte-exact.
+func walk(h message.Header, body io.Reader, depth int) []leaf {
 	if depth > maxDepth {
 		return nil
 	}
-	mt, params, err := e.Header.ContentType()
+	mt, params, err := h.ContentType()
 	if err != nil || mt == "" {
 		mt, params = "text/plain", nil
 	}
 	mt = strings.ToLower(mt)
-	if mr := e.MultipartReader(); mr != nil && strings.HasPrefix(mt, "multipart/") {
+	if strings.HasPrefix(mt, "multipart/") && params["boundary"] != "" {
+		mr := multipart.NewReader(body, params["boundary"])
 		var branches [][]leaf
 		for {
-			p, err := mr.NextPart()
+			p, err := mr.NextRawPart()
 			if err != nil {
-				if p == nil {
-					break // io.EOF or unrecoverable
-				}
-				// unknown charset etc.: p is still usable
-			}
-			if p == nil {
 				break
 			}
-			branches = append(branches, walk(p, depth+1))
+			ph := message.Header{Header: textproto.Header{}}
+			for k, vs := range p.Header {
+				for _, v := range vs {
+					ph.Add(k, v)
+				}
+			}
+			branches = append(branches, walk(ph, p, depth+1))
 		}
-		_ = mr.Close()
 		if mt == "multipart/alternative" {
 			return pickAlternative(branches)
 		}
@@ -174,12 +189,22 @@ func walk(e *message.Entity, depth int) []leaf {
 		}
 		return out
 	}
+	// Strip charset so go-message does only transfer decoding.
+	cs := params["charset"]
+	if cs != "" {
+		delete(params, "charset")
+		h.SetContentType(mt, params)
+	}
+	e, _ := message.New(h, body) // unknown encoding: e still usable
+	if e == nil {
+		return nil
+	}
 	data, err := io.ReadAll(e.Body)
 	if err != nil && len(data) == 0 {
 		return nil // malformed part: skip
 	}
-	l := leaf{ctype: mt, data: data}
-	disp, dparams, derr := e.Header.ContentDisposition()
+	l := leaf{ctype: mt, data: data, charset: cs}
+	disp, dparams, derr := h.ContentDisposition()
 	if derr == nil {
 		l.attach = strings.EqualFold(disp, "attachment")
 		l.filename = dparams["filename"]
@@ -187,7 +212,7 @@ func walk(e *message.Entity, depth int) []leaf {
 	if l.filename == "" {
 		l.filename = params["name"]
 	}
-	if cid := strings.TrimSpace(e.Header.Get("Content-ID")); cid != "" {
+	if cid := strings.TrimSpace(h.Get("Content-ID")); cid != "" {
 		l.cid = strings.Trim(cid, "<> \t")
 	}
 	return []leaf{l}
@@ -236,7 +261,7 @@ func classify(leaves []leaf) (bodies, atts []leaf) {
 			} else {
 				plain = append(plain, l)
 			}
-		case l.cid != "" && cidReferenced(leaves, l.cid):
+		case l.cid != "" && strings.HasPrefix(l.ctype, "image/") && cidReferenced(leaves, l.cid):
 			// inline image, embedded in body
 		default:
 			atts = append(atts, l)
@@ -298,7 +323,16 @@ func substituteCID(h string, leaves []leaf) string {
 // decodeText returns UTF-8 text. go-message already converted known
 // charsets; for bytes that remain invalid (missing/unknown charset) fall back
 // to windows-1252.
-func decodeText(l leaf) string { return toUTF8NoCharset(l.data) }
+func decodeText(l leaf) string {
+	if l.charset != "" {
+		if r, err := charset.Reader(l.charset, bytes.NewReader(l.data)); err == nil {
+			if out, err := io.ReadAll(r); err == nil {
+				return string(bytes.ToValidUTF8(out, []byte("\uFFFD")))
+			}
+		}
+	}
+	return toUTF8NoCharset(l.data)
+}
 
 func toUTF8NoCharset(b []byte) string {
 	if utf8.Valid(b) {

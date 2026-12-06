@@ -97,7 +97,7 @@ func TestRemoteImagesDetected(t *testing.T) {
 		`<p>hi</p>`: false,
 		`<div style="background:url('https://t.example/a.png')">x</div>`: true,
 		`<style>p{background:url(//t.example/a.png)}</style><p>x</p>`:    true,
-		`<img srcset="https://t.example/a.png 1x" src="x">`:              true,
+		`<img srcset="https://t.example/a.png 1x" src="x">`:              false, // srcset stripped by sanitizer
 	}
 	for body, want := range cases {
 		r, err := Parse(mk(body))
@@ -174,5 +174,58 @@ func TestMalformedStillRenders(t *testing.T) {
 	r, err = Parse([]byte("Subject: x\r\nContent-Type: text/plain; charset=x-unknown\r\n\r\nHallo"))
 	if err != nil || !strings.Contains(r.Body, "Hallo") {
 		t.Fatalf("unknown charset: %+v %v", r, err)
+	}
+}
+
+func TestSanitizeStyleBypass(t *testing.T) {
+	payloads := []string{
+		`<math><mtext><table><mglyph><style><img src=x onerror=alert(1)>`,
+		`<style/><img src=x onerror=alert(1)>`,
+		`<style>a{}<img src=x onerror=alert(1)></style>`,
+		`<style>@im@import x;port url(https://t.example/a.css);</style>`,
+	}
+	for i, p := range payloads {
+		r, err := Parse([]byte("Subject: x\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		low := strings.ToLower(r.Body)
+		for _, bad := range []string{"onerror", "<img src=x", "@import", "<style/"} {
+			if bad == "onerror" && i != 0 {
+				continue // escaped text is harmless
+			}
+			if strings.Contains(low, bad) {
+				t.Errorf("%q: body contains %q: %q", p, bad, r.Body)
+			}
+		}
+	}
+}
+
+func TestTextAttachmentByteExact(t *testing.T) {
+	raw := []byte("Subject: x\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhi\r\n--B\r\n" +
+		"Content-Type: text/plain; charset=windows-1251; name=a.txt\r\nContent-Disposition: attachment; filename=a.txt\r\nContent-Transfer-Encoding: base64\r\n\r\n8OjA\r\n--B--\r\n")
+	r, err := Parse(raw)
+	if err != nil || len(r.Attachments) != 1 || r.Attachments[0].Size != 3 {
+		t.Fatalf("%+v %v", r.Attachments, err)
+	}
+	_, data, err := ExtractAttachment(raw, 0)
+	if err != nil || !bytes.Equal(data, []byte{0xf0, 0xe8, 0xc0}) {
+		t.Errorf("data = %x %v", data, err)
+	}
+}
+
+func TestCIDNonImageStaysAttachment(t *testing.T) {
+	raw := []byte("Subject: x\r\nContent-Type: multipart/related; boundary=B\r\n\r\n--B\r\nContent-Type: text/html\r\n\r\n<a href=\"cid:doc\">d</a>\r\n--B\r\n" +
+		"Content-Type: application/pdf\r\nContent-ID: <doc>\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERg==\r\n--B--\r\n")
+	r, err := Parse(raw)
+	if err != nil || len(r.Attachments) != 1 {
+		t.Fatalf("%+v %v", r.Attachments, err)
+	}
+}
+
+func TestLegacyCharsetBody(t *testing.T) {
+	r, err := Parse([]byte("Subject: x\r\nContent-Type: text/plain; charset=iso-8859-1\r\n\r\nGr\xfc\xdfe"))
+	if err != nil || !strings.Contains(r.Body, "Grüße") {
+		t.Fatalf("%q %v", r.Body, err)
 	}
 }
