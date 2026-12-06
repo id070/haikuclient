@@ -60,19 +60,25 @@ func (s *syncer) run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return // Remove/Stop: not an account error
 		}
-		s.recordError(err)
+		if !errors.Is(err, errRecorded) {
+			s.recordError(err)
+		}
 		if !s.sleep(ctx) {
 			return
 		}
 	}
 }
 
-// recordError stores err as the account's last error. Only authentication
-// failures count toward the auth pause.
-func (s *syncer) recordError(err error) {
+// errRecorded ends a session whose error recordError has already stored.
+var errRecorded = errors.New("mailsync: error already recorded")
+
+// recordError stores err as the account's last error and returns the
+// resulting auth-failure count. Only authentication failures count toward
+// the auth pause.
+func (s *syncer) recordError(err error) int {
 	acct, gerr := s.m.st.GetAccount(s.id)
 	if gerr != nil {
-		return
+		return 0
 	}
 	failures := acct.AuthFailures
 	var ie *imapclient.Error
@@ -83,6 +89,7 @@ func (s *syncer) recordError(err error) {
 	if s.m.st.SetAccountError(s.id, failures, txt.Short, txt.Full) == nil {
 		s.m.ev.AccountChanged(s.id)
 	}
+	return failures
 }
 
 // sleep waits for the next backoff step (BackoffMin doubling to BackoffMax).
@@ -169,6 +176,7 @@ func (s *syncer) session(ctx context.Context, acct store.Account) error {
 	release()
 	s.backoff = 0
 	nextJunk := time.Now().Add(opt.PollJunk)
+	junkFailed := false // an error from a spam poll is on the account
 
 	for {
 		wait := opt.PollInbox
@@ -186,10 +194,26 @@ func (s *syncer) session(ctx context.Context, acct store.Account) error {
 			return err
 		}
 		if hasJunk && (refresh || !time.Now().Before(nextJunk)) {
-			if err := s.junkPass(ctx, cfg, folders.Junk); err != nil {
-				return err
-			}
+			err := s.junkPass(ctx, cfg, folders.Junk)
 			nextJunk = time.Now().Add(opt.PollJunk)
+			if err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				// A failing spam poll (connection limit, vanished folder)
+				// must not take INBOX down: record it, keep idling and try
+				// again at the next poll. Only an auth pause ends the session.
+				if s.recordError(err) >= opt.MaxAuthFailures {
+					return errRecorded
+				}
+				junkFailed = true
+			} else if junkFailed {
+				junkFailed = false
+				if err := m.st.SetAccountError(s.id, 0, "", ""); err != nil {
+					return err
+				}
+				m.ev.AccountChanged(s.id)
+			}
 		}
 	}
 }

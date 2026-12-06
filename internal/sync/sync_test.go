@@ -317,9 +317,12 @@ func TestSyncFolderUIDValidityChange(t *testing.T) {
 	ts.createMailbox(t, "Box")
 	ts.appendMsg(t, "Box", rawMsg("new1"))
 
-	added, _, err := SyncFolder(context.Background(), c, st, f, 200)
+	added, removed, err := SyncFolder(context.Background(), c, st, f, 200)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !removed {
+		t.Error("removed = false after a UIDVALIDITY reset dropped rows")
 	}
 	if len(added) != 1 || added[0].Subject != "new1" {
 		t.Fatalf("added %+v, want only new1", added)
@@ -527,5 +530,42 @@ func TestManagerRemoveStops(t *testing.T) {
 	a, _ := st.GetAccount(id)
 	if a.LastErrorShort != "" {
 		t.Errorf("cancellation recorded as error: %q", a.LastErrorShort)
+	}
+}
+
+func TestManagerJunkFailureKeepsIdle(t *testing.T) {
+	ts := newTestServer(t)
+	ts.createMailbox(t, "Spam")
+	st, _ := newStore(t)
+	id := addAccount(t, st, ts, testPass)
+	ev := &recorder{}
+	var dials atomic.Int32
+	opt := testOptions(ts, &dials, 0)
+	opt.IdleRestart = time.Minute
+	inner := opt.Dial
+	opt.Dial = func(ctx context.Context, cfg imapclient.Config) (*imapclient.Conn, error) {
+		if dials.Load() >= 1 { // only the first (IDLE) connection succeeds
+			dials.Add(1)
+			return nil, &imapclient.Error{Kind: imapclient.KindNetwork, Err: errors.New("too many connections")}
+		}
+		return inner(ctx, cfg)
+	}
+	startManager(t, st, ev, opt)
+
+	waitFor(t, 2*time.Second, "initial passes", func() bool { return ev.initialCount() >= 2 })
+	waitFor(t, 2*time.Second, "failed junk polls", func() bool { return dials.Load() >= 3 })
+	a, _ := st.GetAccount(id)
+	if a.LastErrorShort == "" {
+		t.Error("junk failure not recorded")
+	}
+	ts.appendMsg(t, "INBOX", rawMsg("still-idle"))
+	waitFor(t, 2*time.Second, "inbox mail despite junk failures", func() bool {
+		return ev.find(func(c addedCall, m store.Message) bool { return !c.initial && m.Subject == "still-idle" })
+	})
+	// Every dial after the first was a junk poll: the IDLE connection was
+	// never re-dialed, otherwise the inbox mail could not have arrived.
+	a, _ = st.GetAccount(id)
+	if a.AuthFailures != 0 {
+		t.Errorf("network junk failures counted as auth: %d", a.AuthFailures)
 	}
 }

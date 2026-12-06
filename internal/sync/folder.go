@@ -35,20 +35,25 @@ func syncFolder(ctx context.Context, c *imapclient.Conn, st *store.Store, f stor
 		return nil, false, false, err
 	}
 	if state.UIDValidity != f.UIDValidity {
+		old, err := st.FolderUIDs(f.ID)
+		if err != nil {
+			return nil, false, false, err
+		}
 		if err := st.ResetFolder(f.ID, state.UIDValidity); err != nil {
 			return nil, false, false, err
 		}
+		removed = len(old) > 0
 		f.UIDValidity, f.Bootstrapped = state.UIDValidity, false
 	}
 	initial = !f.Bootstrapped
 
 	server, err := c.AllUIDs(ctx)
 	if err != nil {
-		return nil, false, initial, err
+		return nil, removed, initial, err
 	}
 	local, err := st.FolderUIDs(f.ID)
 	if err != nil {
-		return nil, false, initial, err
+		return nil, removed, initial, err
 	}
 
 	// server and local are both ascending.
@@ -60,7 +65,7 @@ func syncFolder(ctx context.Context, c *imapclient.Conn, st *store.Store, f stor
 	}
 	if len(gone) > 0 {
 		if err := st.DeleteUIDs(f.ID, gone); err != nil {
-			return nil, false, initial, err
+			return nil, removed, initial, err
 		}
 		removed = true
 	}
