@@ -2,7 +2,7 @@
 // to fixtures in mock.ts instead; production builds never contain the mock
 // (import.meta.env.DEV is statically false there, so the import is dropped).
 import * as App from '../../wailsjs/go/main/App'
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { ClipboardSetText, EventsOn } from '../../wailsjs/runtime/runtime'
 import type { main } from '../../wailsjs/go/models'
 
 export type Account = main.AccountDTO
@@ -16,6 +16,7 @@ export interface Backend {
   AddChecked(tokens: string[]): Promise<number>
   CheckBatch(text: string): Promise<CheckRow[]>
   CheckOne(email: string, password: string, manual: ManualServer | null): Promise<CheckRow>
+  CopyText(text: string): Promise<boolean>
   ListAccounts(): Promise<Account[]>
   ListMessages(accountID: number): Promise<Message[]>
   OpenMessage(id: number): Promise<MessageView>
@@ -33,6 +34,7 @@ const real: Backend = {
   CheckBatch: App.CheckBatch,
   // null means "detect the server automatically"
   CheckOne: (email, password, manual) => App.CheckOne(email, password, manual as main.ManualServer),
+  CopyText: ClipboardSetText,
   ListAccounts: App.ListAccounts,
   ListMessages: App.ListMessages,
   OpenMessage: App.OpenMessage,
@@ -54,6 +56,7 @@ export const addChecked = (tokens: string[]) => backend.then((b) => b.AddChecked
 export const checkBatch = (text: string) => backend.then((b) => b.CheckBatch(text))
 export const checkOne = (email: string, password: string, manual: ManualServer | null = null) =>
   backend.then((b) => b.CheckOne(email, password, manual))
+export const copyText = (text: string) => backend.then((b) => b.CopyText(text))
 export const listAccounts = () => backend.then((b) => b.ListAccounts())
 export const listMessages = (accountID: number) => backend.then((b) => b.ListMessages(accountID))
 export const openMessage = (id: number) => backend.then((b) => b.OpenMessage(id))

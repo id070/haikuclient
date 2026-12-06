@@ -186,6 +186,10 @@ export function createMock(): Backend {
       }
       return delay(view(id, false))
     },
+    async CopyText(text) {
+      await navigator.clipboard?.writeText(text)
+      return true
+    },
     async OpenURL(url) {
       console.info('OpenURL', url)
     },

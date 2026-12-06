@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Message, MessageView } from './api'
+  import { copyText } from './api'
   import { formatReaderDate } from './time'
 
   interface Props {
@@ -18,11 +19,82 @@
   let frame = $state<HTMLIFrameElement>()
   let card = $state<HTMLDivElement>()
 
+  // Right-click menu over the letter: copy a link (or the selected text)
+  // without following it. Coordinates are in the main window.
+  interface Menu {
+    x: number
+    y: number
+    href: string
+    text: string
+  }
+  let menu = $state<Menu | null>(null)
+  let menuEl = $state<HTMLDivElement>()
+
   $effect(() => {
     // New letter: the checkbox starts unchecked again.
     void view?.ID
     always = false
+    menu = null
   })
+
+  $effect(() => {
+    // Keep the menu inside the window and focus its first item.
+    if (!menu || !menuEl) return
+    const r = menuEl.getBoundingClientRect()
+    const x = Math.max(4, Math.min(menu.x, window.innerWidth - r.width - 4))
+    const y = Math.max(4, Math.min(menu.y, window.innerHeight - r.height - 4))
+    menuEl.style.left = `${x}px`
+    menuEl.style.top = `${y}px`
+    menuEl.querySelector('button')?.focus()
+  })
+
+  function closeMenu() {
+    menu = null
+  }
+
+  function isMailto(href: string): boolean {
+    return /^mailto:/i.test(href)
+  }
+
+  // mailto:a@b.de?subject=x → a@b.de
+  function mailAddress(href: string): string {
+    const rest = href.replace(/^mailto:/i, '').split('?')[0]
+    try {
+      return decodeURIComponent(rest)
+    } catch {
+      return rest
+    }
+  }
+
+  function copy(text: string) {
+    closeMenu()
+    copyText(text).catch(() => {})
+  }
+
+  function open(href: string) {
+    closeMenu()
+    onOpenURL(href)
+  }
+
+  function onMenuKey(e: KeyboardEvent) {
+    if (!menuEl) return
+    const items = Array.from(menuEl.querySelectorAll('button'))
+    const i = items.indexOf(document.activeElement as HTMLButtonElement)
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      closeMenu()
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      items[(i + step + items.length) % items.length]?.focus()
+    } else if (e.key === 'Tab') {
+      closeMenu()
+    }
+  }
+
+  function onWindowPointer(e: PointerEvent) {
+    if (menu && !menuEl?.contains(e.target as Node)) closeMenu()
+  }
 
   function fit() {
     const body = frame?.contentDocument?.body
@@ -39,6 +111,9 @@
     const doc = frame?.contentDocument
     if (!doc) return
     const follow = (e: MouseEvent) => {
+      // auxclick also fires for the right button: only the left (click)
+      // and middle buttons follow a link.
+      if (e.type === 'auxclick' && e.button !== 1) return
       const a = linkFrom(e.target)
       if (!a) return
       e.preventDefault()
@@ -47,6 +122,26 @@
     }
     doc.addEventListener('click', follow)
     doc.addEventListener('auxclick', follow)
+    doc.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      const a = linkFrom(e.target)
+      let href = (a?.getAttribute('href') ?? '').trim()
+      if (href.startsWith('#')) href = ''
+      const text = doc.getSelection()?.toString() ?? ''
+      if (!href && !text.trim()) {
+        closeMenu()
+        return
+      }
+      const r = frame!.getBoundingClientRect()
+      menu = { x: r.left + e.clientX, y: r.top + e.clientY, href, text }
+    })
+    doc.addEventListener('pointerdown', (e) => {
+      if (e.button !== 2) closeMenu()
+    })
+    doc.addEventListener('scroll', closeMenu)
+    doc.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeMenu()
+    })
     for (const img of Array.from(doc.images)) {
       img.addEventListener('load', fit)
       img.addEventListener('error', fit)
@@ -68,6 +163,8 @@
     return `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} МБ`
   }
 </script>
+
+<svelte:window onpointerdown={onWindowPointer} onblur={closeMenu} onresize={closeMenu} />
 
 <main class="reader" aria-label="Письмо">
   {#if view}
@@ -116,7 +213,7 @@
         </div>
       {/if}
     </header>
-    <div class="body">
+    <div class="body" onscroll={closeMenu}>
       <div class="card" bind:this={card}>
         <iframe
           bind:this={frame}
@@ -127,6 +224,21 @@
         ></iframe>
       </div>
     </div>
+    {#if menu}
+      <div class="menu" role="menu" tabindex="-1" bind:this={menuEl} onkeydown={onMenuKey}>
+        {#if menu.href}
+          {#if isMailto(menu.href)}
+            <button role="menuitem" onclick={() => copy(mailAddress(menu!.href))}>Копировать адрес</button>
+          {:else}
+            <button role="menuitem" onclick={() => copy(menu!.href)}>Копировать ссылку</button>
+            <button role="menuitem" onclick={() => open(menu!.href)}>Открыть в браузере</button>
+          {/if}
+        {/if}
+        {#if menu.text.trim()}
+          <button role="menuitem" onclick={() => copy(menu!.text)}>Копировать текст</button>
+        {/if}
+      </div>
+    {/if}
   {:else}
     <div class="placeholder">
       {#if error}
@@ -278,6 +390,30 @@
     border: 0;
   }
 
+  .menu {
+    position: fixed;
+    z-index: 50;
+    min-width: 190px;
+    padding: 4px;
+    border: 1px solid var(--chip-border);
+    border-radius: 8px;
+    background: var(--chip);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+    display: flex;
+    flex-direction: column;
+  }
+  .menu button {
+    all: unset;
+    padding: 7px 10px;
+    border-radius: 5px;
+    font-size: 13px;
+    color: var(--text);
+    cursor: default;
+  }
+  .menu button:hover,
+  .menu button:focus-visible {
+    background: var(--selected);
+  }
   .placeholder {
     flex: 1;
     display: flex;
