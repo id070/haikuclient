@@ -426,6 +426,26 @@ func TestIdleContextCancel(t *testing.T) {
 	}
 }
 
+// A ctx that ends while IDLE is still being started (before the server's
+// continuation) must not break the connection either.
+func TestIdleContextCancelDuringStart(t *testing.T) {
+	ts := newTestServer(t)
+	c := dial(t, ts)
+	if _, err := c.Select(context.Background(), "INBOX"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 30; i++ {
+		ctx, cancel := context.WithCancel(context.Background())
+		go cancel()
+		if _, err := c.Idle(ctx, 10*time.Second); err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatalf("round %d: Idle = %v", i, err)
+		}
+		if _, err := c.AllUIDs(context.Background()); err != nil {
+			t.Fatalf("round %d: AllUIDs after cancelled Idle: %v", i, err)
+		}
+	}
+}
+
 func TestCommandContextCancelled(t *testing.T) {
 	ts := newTestServer(t)
 	c := dial(t, ts)

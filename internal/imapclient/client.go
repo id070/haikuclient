@@ -388,8 +388,11 @@ func (c *Conn) Idle(ctx context.Context, maxWait time.Duration) (changed bool, e
 	default:
 	}
 
+	// Starting IDLE ignores ctx (still bounded by the timeout): a ctx ending
+	// mid-start would close the socket. The select below notices it at once
+	// and ends IDLE cleanly.
 	var cmd *imapclient.IdleCommand
-	if err := c.do(ctx, c.timeout, func() error {
+	if err := c.do(context.WithoutCancel(ctx), c.timeout, func() error {
 		var err error
 		cmd, err = c.cl.Idle()
 		return err
