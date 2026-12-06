@@ -1,0 +1,19 @@
+From: shop@example.de
+To: anna@example.org
+Subject: Logo
+Date: Wed, 04 Mar 2026 11:00:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="REL"
+
+--REL
+Content-Type: text/html; charset=utf-8
+
+<p>Hallo</p><img src="cid:logo" alt="Logo">
+--REL
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-ID: <logo>
+Content-Disposition: inline; filename="logo.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+--REL--

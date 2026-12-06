@@ -1,0 +1,20 @@
+From: "Müller & Söhne" <news@example.de>
+To: Anna Schmidt <anna@example.org>
+Subject: =?UTF-8?Q?Ihr_Angebot_f=C3=BCr_Gr=C3=B6=C3=9Fe_M?=
+Date: Mon, 02 Mar 2026 09:30:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="BND"
+
+--BND
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+PLAINTEXT-ALTERNATIVE: Sonderangebot nur 19 €.
+--BND
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<html><head><style>.price{color:#c00}</style></head><body>
+<table width="600" bgcolor="#eeeeee" cellpadding="4"><tr><td align="center" style="font-size:18px">Größe M: <span class="price">19 €</span></td></tr></table>
+</body></html>
+--BND--

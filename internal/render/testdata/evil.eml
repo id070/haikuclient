@@ -1,0 +1,18 @@
+From: evil@example.com
+To: anna@example.org
+Subject: Evil
+Date: Thu, 05 Mar 2026 12:00:00 +0100
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><head><style>body{background:url(https://t.example/bg.png)} </style><script>alert(1)</script></head>
+<body onload="alert(2)"><p onclick="x()">Hi <b>there</b></p>
+<script>alert(3)</script>
+<iframe src="https://evil.example"></iframe>
+<object data="x"></object><embed src="y">
+<a href="javascript:alert(4)">click</a>
+<a href="https://ok.example/">ok</a>
+<form action="https://evil.example"><input name="p"></form>
+<img src="x" onerror="alert(5)">
+<style></style><style>p{color:red}</style>
+</body></html>
