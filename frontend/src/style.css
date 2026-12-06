@@ -1,0 +1,22 @@
+:root {
+  --bg: #16181b;
+  --panel: #111315;
+  --border: #26292e;
+  --text: #e7e5e0;
+  --text-2: #a9a6a0;
+  --accent: #f0b357;
+  --error: #f08c6c;
+  --success: #5fd0b8;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Onest', sans-serif;
+}
+
+#app {
+  height: 100vh;
+}
