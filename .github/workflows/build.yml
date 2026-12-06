@@ -15,7 +15,12 @@ jobs:
           node-version: '22'
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
       - run: go test ./...
-      - run: wails build -clean
+      - name: Frontend tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+      - run: wails build -platform windows/amd64 -clean -ldflags "-s -w"
       - uses: actions/upload-artifact@v4
         with:
           name: haikuclient

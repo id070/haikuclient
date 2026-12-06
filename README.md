@@ -1,13 +1,21 @@
 # haikuclient
 
-A read-only IMAP mail client for Windows 10/11 (x64), built with Go, Wails v2 and Svelte/TypeScript. It ships as a single `haikuclient.exe` with no installer.
+Read-only IMAP-клиент для Windows 10/11 (x64): один `haikuclient.exe`, без установщика. Go + Wails v2 + Svelte. Письма только читаются, на сервере ничего не меняется (`BODY.PEEK`, без STORE/EXPUNGE/APPEND). Интерфейс на русском.
 
-## Build
+A read-only IMAP mail client for Windows 10/11 (x64), shipped as a single exe with no installer. Data and log: `%APPDATA%\haikuclient\`.
 
-Requires Go 1.26+, Node 22 and the Wails CLI (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`).
+## Сборка / Build
+
+Go 1.26+, Node 22, Wails CLI (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`).
 
 ```
 go test ./...
-wails dev                                   # live development
-wails build -platform windows/amd64 -clean  # produces build/bin/haikuclient.exe
+(cd frontend && npm ci && npm test)
+wails build -platform windows/amd64 -clean -ldflags "-s -w"   # build/bin/haikuclient.exe
 ```
+
+CI (GitHub Actions) собирает exe и публикует артефакт `haikuclient`.
+
+## Проверка / Manual verification
+
+См. [docs/manual-test.md](docs/manual-test.md).

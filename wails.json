@@ -7,7 +7,13 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
-    "name": "Claude",
-    "email": "noreply@anthropic.com"
+    "name": "haikuclient"
+  },
+  "info": {
+    "companyName": "haikuclient",
+    "productName": "haikuclient",
+    "productVersion": "0.1.0",
+    "copyright": "haikuclient",
+    "comments": "Read-only IMAP client"
   }
 }
