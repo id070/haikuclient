@@ -14,6 +14,20 @@ const BOXES: [string, string, string, number, string, string][] = [
     'Неверный пароль. Нужен отдельный пароль для почтовых программ (E-Mail-Passwort), а не пароль от входа в Kundencenter'],
 ]
 
+const COLORS = ['#7FA2FF', '#F0B357', '#5FD0B8', '#C9A2FF', '#FF9DB8', '#9BD46A', '#6FD3F0', '#F2A07B']
+
+// CheckBatch results by address: [delay ms, row fields]. Any other valid
+// address is ok after 700 ms; the password is never looked at.
+const BATCH: Record<string, [number, Partial<CheckRow>]> = {
+  'anna.becker@web.de': [500, { Status: 'ok', Server: 'imap.web.de:993', Message: 'Подключён · 128 писем', Count: 128 }],
+  'm.wolf@gmx.de': [800, { Status: 'ok', Server: 'imap.gmx.net:993', Message: 'Подключён · 46 писем', Count: 46 }],
+  'bernd.h@web.de': [1100, { Status: 'warn', Server: 'imap.web.de:993',
+    Message: 'Неверный пароль или выключен IMAP. Включите IMAP: Einstellungen → POP3/IMAP Abruf' }],
+  'lena.k@t-online.de': [1300, { Status: 'error', Server: 'secureimap.t-online.de:993',
+    Message: 'Неверный пароль. Нужен отдельный пароль для почтовых программ (E-Mail-Passwort), а не пароль от входа в Kundencenter' }],
+  'j.schmidt@freenet.de': [6000, { Status: 'ok', Server: 'mx.freenet.de:993', Message: 'Подключён · 211 писем', Count: 211 }],
+}
+
 // from, subject, days ago, HH:MM, mailbox, unread, junk
 const MAILS: [string, string, number, string, string, boolean, boolean][] = [
   ['Nordpaket', 'Ihr Paket kommt heute zwischen 15 und 18 Uhr', 0, '14:32', 'm.wolf@gmx.de', true, false],
@@ -72,6 +86,8 @@ export function createMock(): Backend {
     }
   })
   const allowed = new Set<string>()
+  const pending = new Map<string, string>() // token -> email
+  let tokenSeq = 0
 
   function view(id: number, images: boolean): MessageView {
     const m = messages.find((x) => x.ID === id)
@@ -91,13 +107,68 @@ export function createMock(): Backend {
 
   return {
     async AddChecked(tokens) {
-      return delay(tokens.length)
+      let n = 0
+      for (const t of tokens) {
+        const email = pending.get(t)
+        pending.delete(t)
+        if (!email) continue
+        n++
+        // The fixture list reuses the existing boxes; count them, add nothing.
+        if (accounts.some((a) => a.Email === email)) continue
+        const color = COLORS.find((c) => !accounts.some((a) => a.Color === c)) ?? COLORS[0]
+        const id = Math.max(0, ...accounts.map((a) => a.ID)) + 1
+        const initials = email.slice(0, 2).toUpperCase()
+        accounts.push({ ID: id, Email: email, Initials: initials, Color: color, Unread: 0, ErrShort: '', ErrFull: '', Paused: false } as Account)
+      }
+      if (n > 0) setTimeout(() => emit('accounts:changed'), 0)
+      return delay(n, 400)
     },
+    // Emits "checking" for every valid line at once, then each final row on
+    // its own delay, like the backend. Rows of the add-dialog mockup.
     async CheckBatch(text) {
-      return delay(text.split('\n').filter(Boolean).map((l, i) => row(l.split(':')[0], { Line: i + 1, Status: 'checking' })))
+      const jobs: Promise<CheckRow>[] = []
+      text.split('\n').forEach((raw, i) => {
+        const line = raw.replace(/\r$/, '')
+        if (line.trim() === '') return
+        const sep = line.search(/[:;\t]/)
+        const email = (sep < 0 ? line : line.slice(0, sep)).trim().toLowerCase()
+        const pw = sep < 0 ? '' : line.slice(sep + 1).trim()
+        const base = { Line: i + 1, Email: email }
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || pw === '') {
+          const r = row(email, { ...base, Status: 'error', Server: '', Message: 'Не похоже на адрес:пароль' })
+          emit('batch:row', r)
+          jobs.push(Promise.resolve(r))
+          return
+        }
+        emit('batch:row', row(email, { ...base, Status: 'checking', Server: '' }))
+        const [ms, extra] = BATCH[email] ?? [700, { Server: `imap.${email.split('@')[1]}:993`, Message: 'Подключён · 12 писем', Count: 12 }]
+        jobs.push(
+          delay(null, ms).then(() => {
+            const r = row(email, { ...base, ...extra })
+            if (r.Status === 'ok') {
+              r.Token = `tok-${++tokenSeq}`
+              pending.set(r.Token, email)
+            }
+            emit('batch:row', r)
+            return r
+          }),
+        )
+      })
+      return Promise.all(jobs)
     },
-    async CheckOne(email) {
-      return delay(row(email, { Message: 'Подключён · 12 писем', Count: 12, Token: 'mock' }), 600)
+    // Password "bad" fails; anything else connects.
+    async CheckOne(email, password, manual) {
+      email = email.trim().toLowerCase()
+      const Server = manual ? `${manual.Host}:${manual.Port || 993}` : `imap.${email.split('@')[1]}:993`
+      if (accounts.some((a) => a.Email === email)) {
+        return delay(row(email, { Status: 'error', Server: '', Message: 'Уже добавлен' }), 200)
+      }
+      if (password === 'bad') {
+        return delay(row(email, { Status: 'error', Server, Message: 'Неверный пароль' }), 900)
+      }
+      const r = row(email, { Server, Message: 'Подключён · 12 писем', Count: 12, Token: `tok-${++tokenSeq}` })
+      pending.set(r.Token, email)
+      return delay(r, 900)
     },
     async ListAccounts() {
       return delay(accounts.map((a) => ({ ...a })) as Account[])

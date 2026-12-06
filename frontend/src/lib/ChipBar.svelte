@@ -145,7 +145,7 @@
     </div>
   {/each}
 
-  <button class="add" onclick={onAdd}>+ Добавить</button>
+  <button id="add-chip" class="add" onclick={onAdd}>+ Добавить</button>
 </div>
 
 <style>

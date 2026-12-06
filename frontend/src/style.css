@@ -14,6 +14,8 @@
   --chip-border: #2e3238;
   --hover: #1c1f23;
   --selected: #2a2d33;
+  --field-border: #33373d;
+  --mono: 'JetBrains Mono', Consolas, monospace;
 
   color-scheme: dark;
 }
@@ -35,7 +37,9 @@ body {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 

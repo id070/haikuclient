@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
+  import AddDialog from './lib/AddDialog.svelte'
   import * as api from './lib/api'
   import type { Account, Message, MessageView } from './lib/api'
   import ChipBar from './lib/ChipBar.svelte'
@@ -29,10 +30,14 @@
   let removing = $state<Account | null>(null)
   let notice = $state('')
 
-  // Task 11 mounts the Add dialog inside the {#if addOpen} block below.
   let addOpen = $state(false)
   export function openAddDialog() {
     addOpen = true
+  }
+  async function closeAddDialog() {
+    addOpen = false
+    await tick()
+    document.getElementById('add-chip')?.focus()
   }
 
   const filterAccount = $derived(accounts.find((a) => a.ID === filter))
@@ -240,7 +245,7 @@
 />
 
 {#if addOpen}
-  <!-- Task 11: AddDialog mounts here and sets addOpen = false when closed. -->
+  <AddDialog onClose={closeAddDialog} />
 {/if}
 
 <style>
