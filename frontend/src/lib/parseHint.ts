@@ -49,3 +49,24 @@ export function removeLines(text: string, lines: Set<number>) {
   while (kept.length > 0 && kept[kept.length - 1].trim() === '') kept.pop()
   return { text: kept.join('\n'), renumber: (n: number) => map.get(n) ?? 0 }
 }
+
+/**
+ * Whether a batch:row for 1-based `line` belongs to `text`: the line exists
+ * and its address part (before the first ':' ';' tab, trimmed) equals the
+ * row's address, ignoring case. Rows of an earlier, cancelled check carry no
+ * batch id, so this is how they are told apart.
+ */
+export function rowMatchesLine(text: string, line: number, email: string): boolean {
+  if (line < 1) return false
+  const l = text.split('\n')[line - 1]
+  if (l === undefined || l.trim() === '') return false
+  return maskParts(l)[0].trim().toLowerCase() === email.trim().toLowerCase()
+}
+
+/** A port typed by the user: an integer 1–65535, else null. */
+export function parsePort(s: string): number | null {
+  s = s.trim()
+  if (!/^\d{1,5}$/.test(s)) return null
+  const n = Number(s)
+  return n >= 1 && n <= 65535 ? n : null
+}

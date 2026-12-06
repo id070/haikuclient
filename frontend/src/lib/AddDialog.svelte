@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { addChecked, checkBatch, checkOne, errorText, onBatchRow, type CheckRow, type ManualServer } from './api'
-  import { addLabel, maskParts, removeLines } from './parseHint'
+  import { addLabel, maskParts, parsePort, removeLines, rowMatchesLine } from './parseHint'
 
   interface Props {
     onClose: () => void
@@ -62,7 +62,18 @@
   let oneError = $state('')
   let emailInput = $state<HTMLInputElement>()
 
-  const oneReady = $derived(email.trim() !== '' && password !== '' && (!manualOpen || host.trim() !== ''))
+  const portNum = $derived(parsePort(port))
+  const oneReady = $derived(
+    email.trim() !== '' && password !== '' && (!manualOpen || (host.trim() !== '' && portNum !== null)),
+  )
+
+  function onOneInput() {
+    // A shown result belongs to the values that were checked.
+    if (!oneBusy) {
+      oneRow = null
+      oneError = ''
+    }
+  }
 
   function onSecurity() {
     // Follow the standard port unless the user typed another one.
@@ -79,7 +90,7 @@
     if (oneBusy || !oneReady) return
     const addr = email.trim()
     const manual: ManualServer | null = manualOpen
-      ? ({ Host: host.trim(), Port: Number(port) || 0, Security: security, Username: username.trim() || addr } as ManualServer)
+      ? ({ Host: host.trim(), Port: portNum ?? 0, Security: security, Username: username.trim() || addr } as ManualServer)
       : null
     oneBusy = true
     oneError = ''
@@ -125,9 +136,18 @@
   const sortedRows = $derived([...rows].sort((a, b) => a.Line - b.Line))
   const okRows = $derived(rows.filter((r) => r.Status === 'ok' && r.Token))
 
-  function onRunRow(row: CheckRow) {
+  // A row of the running check, mapped to the current text; null if it does
+  // not belong there (removed after adding, or an event of an earlier check
+  // that was cancelled by closing the dialog: events carry no batch id).
+  function mapRunRow(row: CheckRow): CheckRow | null {
     const line = lineMap(row.Line)
-    if (line > 0) upsert(line === row.Line ? row : ({ ...row, Line: line } as CheckRow))
+    if (line < 1 || !rowMatchesLine(checkedText, line, row.Email)) return null
+    return line === row.Line ? row : ({ ...row, Line: line } as CheckRow)
+  }
+
+  function onRunRow(row: CheckRow) {
+    const r = mapRunRow(row)
+    if (r) upsert(r)
   }
 
   function upsert(row: CheckRow) {
@@ -146,7 +166,11 @@
     lineMap = (n) => n
     try {
       const final = await checkBatch(text)
-      if (!stale && !closed) for (const r of final ?? []) onRunRow(r)
+      if (!stale && !closed) {
+        // The final answer is authoritative: exactly this run's lines.
+        const mapped = (final ?? []).map(mapRunRow).filter((r): r is CheckRow => r !== null)
+        rows = [...new Map(mapped.map((r) => [r.Line, r])).values()]
+      }
     } catch (err) {
       if (!stale) listNotice = errorText(err)
     } finally {
@@ -167,6 +191,12 @@
       if (rows.length === 0) runCheck()
     }
   }
+
+  $effect(() => {
+    // The textarea is re-created when the list tab is shown again; it starts
+    // unscrolled, so the mirror must too.
+    if (area) syncScroll()
+  })
 
   function syncScroll() {
     if (!area) return
@@ -309,11 +339,12 @@
               spellcheck="false"
               bind:value={email}
               bind:this={emailInput}
+              oninput={onOneInput}
             />
           </div>
           <div class="field">
             <label for="add-password">Пароль</label>
-            <input id="add-password" type="password" autocomplete="off" bind:value={password} />
+            <input id="add-password" type="password" autocomplete="new-password" bind:value={password} oninput={onOneInput} />
           </div>
         </div>
 
@@ -338,7 +369,15 @@
             </div>
             <div class="field port">
               <label for="add-port">Порт</label>
-              <input id="add-port" class="mono-ish" inputmode="numeric" autocomplete="off" bind:value={port} />
+              <input
+                id="add-port"
+                class="mono-ish"
+                inputmode="numeric"
+                autocomplete="off"
+                aria-invalid={portNum === null}
+                aria-describedby={portNum === null ? 'add-port-err' : undefined}
+                bind:value={port}
+              />
             </div>
             <div class="field sec">
               <label for="add-sec">Шифрование</label>
@@ -352,6 +391,9 @@
                 </svg>
               </div>
             </div>
+            {#if portNum === null}
+              <p class="field-err" id="add-port-err">Порт: число от 1 до 65535</p>
+            {/if}
             <div class="field login">
               <label for="add-login">Логин</label>
               <input
@@ -621,8 +663,17 @@
     border-radius: 10px;
     background: rgb(17 19 21 / 0.5);
   }
-  .manual .login {
+  .manual .login,
+  .field-err {
     grid-column: 1 / -1;
+  }
+  .field-err {
+    margin: -4px 0 0;
+    font-size: 12.5px;
+    color: var(--error);
+  }
+  input[aria-invalid='true'] {
+    border-color: var(--error);
   }
   .select {
     position: relative;

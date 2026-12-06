@@ -127,7 +127,7 @@
           <input
             id="pw-{a.ID}"
             type="password"
-            autocomplete="off"
+            autocomplete="new-password"
             bind:value={password}
             bind:this={passwordInput}
             aria-invalid={checkError !== ''}

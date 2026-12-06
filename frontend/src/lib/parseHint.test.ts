@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addLabel, mailboxesWord, maskLine, maskParts, removeLines } from './parseHint'
+import { addLabel, mailboxesWord, maskLine, maskParts, parsePort, removeLines, rowMatchesLine } from './parseHint'
 
 describe('mailboxesWord', () => {
   it.each([
@@ -72,5 +72,29 @@ describe('removeLines', () => {
   it('drops trailing blank lines', () => {
     expect(removeLines('a:1\nb:2\n\n', new Set([2])).text).toBe('a:1')
     expect(removeLines('a:1\n', new Set([1])).text).toBe('')
+  })
+})
+
+describe('rowMatchesLine', () => {
+  const text = 'a@x.de:pw\n\nB@Y.de ; pw2\nnope'
+  it('accepts a row whose address equals its line address', () => {
+    expect(rowMatchesLine(text, 1, 'a@x.de')).toBe(true)
+    expect(rowMatchesLine(text, 3, 'b@y.de')).toBe(true)
+    expect(rowMatchesLine(text, 4, 'nope')).toBe(true)
+  })
+  it('rejects rows from another list', () => {
+    expect(rowMatchesLine(text, 1, 'old@x.de')).toBe(false)
+    expect(rowMatchesLine(text, 2, '')).toBe(false)
+    expect(rowMatchesLine(text, 5, 'x@x.de')).toBe(false)
+    expect(rowMatchesLine(text, 0, 'a@x.de')).toBe(false)
+  })
+})
+
+describe('parsePort', () => {
+  it('accepts integers 1–65535 only', () => {
+    expect(parsePort('993')).toBe(993)
+    expect(parsePort(' 143 ')).toBe(143)
+    expect(parsePort('65535')).toBe(65535)
+    for (const s of ['', '0', '65536', '99.5', '1e3', 'abc', '-1', '+5']) expect(parsePort(s)).toBeNull()
   })
 })
