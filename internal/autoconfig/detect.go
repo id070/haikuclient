@@ -43,6 +43,9 @@ type Detector struct {
 	ISPDBBase    string
 	ProviderURLs func(domain string) []string
 	StepTimeout  time.Duration
+	// Dial opens the TCP connections of the default probe; nil means a
+	// direct net.Dialer.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 func NewDetector(c Cache) *Detector {
@@ -278,9 +281,14 @@ func expandUser(user, email string) string {
 // defaultProbe dials, completes the TLS or STARTTLS handshake and checks the
 // IMAP greeting. It never sends credentials.
 func (d *Detector) defaultProbe(ctx context.Context, s Server) error {
-	dialer := &net.Dialer{Timeout: d.timeout()}
+	dial := d.Dial
+	if dial == nil {
+		dial = (&net.Dialer{Timeout: d.timeout()}).DialContext
+	}
 	addr := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	dctx, cancel := context.WithTimeout(ctx, d.timeout())
+	conn, err := dial(dctx, "tcp", addr)
+	cancel()
 	if err != nil {
 		return err
 	}

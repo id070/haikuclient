@@ -8,6 +8,8 @@ export function CheckBatch(arg1:string):Promise<Array<main.CheckRow>>;
 
 export function CheckOne(arg1:string,arg2:string,arg3:main.ManualServer):Promise<main.CheckRow>;
 
+export function GetProxy():Promise<main.ProxySettings>;
+
 export function ListAccounts():Promise<Array<main.AccountDTO>>;
 
 export function ListMessages(arg1:number):Promise<Array<main.MessageDTO>>;
@@ -23,6 +25,8 @@ export function RefreshAccount(arg1:number):Promise<void>;
 export function RemoveAccount(arg1:number):Promise<void>;
 
 export function SaveAttachment(arg1:number,arg2:number):Promise<void>;
+
+export function SetProxy(arg1:main.ProxySettings):Promise<void>;
 
 export function ShowImages(arg1:number,arg2:boolean):Promise<main.MessageView>;
 

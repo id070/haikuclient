@@ -14,6 +14,10 @@ export function CheckOne(arg1, arg2, arg3) {
   return window['go']['main']['App']['CheckOne'](arg1, arg2, arg3);
 }
 
+export function GetProxy() {
+  return window['go']['main']['App']['GetProxy']();
+}
+
 export function ListAccounts() {
   return window['go']['main']['App']['ListAccounts']();
 }
@@ -44,6 +48,10 @@ export function RemoveAccount(arg1) {
 
 export function SaveAttachment(arg1, arg2) {
   return window['go']['main']['App']['SaveAttachment'](arg1, arg2);
+}
+
+export function SetProxy(arg1) {
+  return window['go']['main']['App']['SetProxy'](arg1);
 }
 
 export function ShowImages(arg1, arg2) {

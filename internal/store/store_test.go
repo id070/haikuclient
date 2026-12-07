@@ -325,3 +325,25 @@ func TestGetFolder(t *testing.T) {
 		t.Fatalf("missing folder: err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestSettings(t *testing.T) {
+	s := newStore(t)
+	if _, ok, err := s.GetSetting("k"); err != nil || ok {
+		t.Fatalf("unset: ok=%v err=%v", ok, err)
+	}
+	for _, v := range []string{"one", "two"} {
+		if err := s.PutSetting("k", []byte(v)); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := s.GetSetting("k")
+		if err != nil || !ok || string(got) != v {
+			t.Fatalf("got %q ok=%v err=%v, want %q", got, ok, err, v)
+		}
+	}
+	if err := s.PutSetting("k", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.GetSetting("k"); ok {
+		t.Fatal("still set after delete")
+	}
+}

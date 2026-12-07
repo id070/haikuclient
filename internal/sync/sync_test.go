@@ -607,3 +607,24 @@ func TestManagerJunkFailureKeepsIdle(t *testing.T) {
 		t.Errorf("network junk failures counted as auth: %d", a.AuthFailures)
 	}
 }
+
+func TestManagerReconnectRedials(t *testing.T) {
+	ts := newTestServer(t)
+	st, _ := newStore(t)
+	addAccount(t, st, ts, testPass)
+	ts.createMailbox(t, "Spam")
+	ev := &recorder{}
+	var dials atomic.Int32
+	m := startManager(t, st, ev, testOptions(ts, &dials, 0))
+	waitFor(t, 2*time.Second, "initial passes", func() bool { return ev.initialCount() >= 2 })
+
+	before := dials.Load()
+	done := make(chan struct{})
+	go func() { m.Reconnect(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Reconnect did not return")
+	}
+	waitFor(t, 2*time.Second, "redial", func() bool { return dials.Load() > before })
+}

@@ -11,12 +11,14 @@ export type MessageView = main.MessageView
 export type Attachment = main.AttachmentDTO
 export type CheckRow = main.CheckRow
 export type ManualServer = main.ManualServer
+export type ProxySettings = main.ProxySettings
 
 export interface Backend {
   AddChecked(tokens: string[]): Promise<number>
   CheckBatch(text: string): Promise<CheckRow[]>
   CheckOne(email: string, password: string, manual: ManualServer | null): Promise<CheckRow>
   CopyText(text: string): Promise<boolean>
+  GetProxy(): Promise<ProxySettings>
   ListAccounts(): Promise<Account[]>
   ListMessages(accountID: number): Promise<Message[]>
   OpenMessage(id: number): Promise<MessageView>
@@ -25,6 +27,7 @@ export interface Backend {
   RefreshAccount(id: number): Promise<void>
   RemoveAccount(id: number): Promise<void>
   SaveAttachment(messageID: number, index: number): Promise<void>
+  SetProxy(p: ProxySettings): Promise<void>
   ShowImages(id: number, always: boolean): Promise<MessageView>
   UpdatePassword(id: number, password: string): Promise<CheckRow>
   on(event: string, cb: (...data: any[]) => void): () => void
@@ -36,6 +39,7 @@ const real: Backend = {
   // null means "detect the server automatically"
   CheckOne: (email, password, manual) => App.CheckOne(email, password, manual as main.ManualServer),
   CopyText: ClipboardSetText,
+  GetProxy: App.GetProxy,
   ListAccounts: App.ListAccounts,
   ListMessages: App.ListMessages,
   OpenMessage: App.OpenMessage,
@@ -44,6 +48,7 @@ const real: Backend = {
   RefreshAccount: App.RefreshAccount,
   RemoveAccount: App.RemoveAccount,
   SaveAttachment: App.SaveAttachment,
+  SetProxy: (p) => App.SetProxy(p as main.ProxySettings),
   ShowImages: App.ShowImages,
   UpdatePassword: App.UpdatePassword,
   on: EventsOn,
@@ -59,6 +64,8 @@ export const checkBatch = (text: string) => backend.then((b) => b.CheckBatch(tex
 export const checkOne = (email: string, password: string, manual: ManualServer | null = null) =>
   backend.then((b) => b.CheckOne(email, password, manual))
 export const copyText = (text: string) => backend.then((b) => b.CopyText(text))
+export const getProxy = () => backend.then((b) => b.GetProxy())
+export const setProxy = (p: ProxySettings) => backend.then((b) => b.SetProxy(p))
 export const listAccounts = () => backend.then((b) => b.ListAccounts())
 export const listMessages = (accountID: number) => backend.then((b) => b.ListMessages(accountID))
 export const openMessage = (id: number) => backend.then((b) => b.OpenMessage(id))

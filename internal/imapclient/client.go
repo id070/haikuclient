@@ -40,6 +40,9 @@ type Config struct {
 	// TLSConfig is cloned; nil means system roots with ServerName = Server.Host.
 	// InsecureSkipVerify is for tests only.
 	TLSConfig *tls.Config
+	// Dial opens the TCP connection (e.g. through a proxy); nil means a
+	// direct net.Dialer.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // Conn is a logged-in IMAP connection.
@@ -78,8 +81,12 @@ func Dial(ctx context.Context, cfg Config) (*Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	var d net.Dialer
-	raw, err := d.DialContext(ctx, "tcp", net.JoinHostPort(s.Host, strconv.Itoa(s.Port)))
+	dial := cfg.Dial
+	if dial == nil {
+		var d net.Dialer
+		dial = d.DialContext
+	}
+	raw, err := dial(ctx, "tcp", net.JoinHostPort(s.Host, strconv.Itoa(s.Port)))
 	if err != nil {
 		return nil, classify(err, ctx.Err(), phaseConnect)
 	}

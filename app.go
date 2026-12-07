@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"github.com/id070/haikuclient/internal/batch"
 	"github.com/id070/haikuclient/internal/errtext"
 	"github.com/id070/haikuclient/internal/imapclient"
+	"github.com/id070/haikuclient/internal/netproxy"
 	"github.com/id070/haikuclient/internal/render"
 	"github.com/id070/haikuclient/internal/secret"
 	"github.com/id070/haikuclient/internal/store"
@@ -107,6 +109,7 @@ type detector interface {
 
 type manager interface {
 	Add(accountID int64)
+	Reconnect()
 	Remove(accountID int64)
 	Refresh()
 	RefreshAccount(accountID int64)
@@ -128,8 +131,13 @@ type App struct {
 	det detector
 	mgr manager
 
+	// proxy routes every connection the app opens; http uses it too.
+	proxy *netproxy.Switch
+	http  *http.Client
+
 	dial       func(ctx context.Context, cfg imapclient.Config) (*imapclient.Conn, error)
 	now        func() time.Time
+	testProxy  func(ctx context.Context, cfg netproxy.Config) error
 	saveDialog func(defaultName string) (string, error)
 	openURL    func(u string)
 
@@ -147,10 +155,14 @@ type App struct {
 func NewApp() *App { return newApp(nil, nil, nil, nil) }
 
 func newApp(st *store.Store, box secret.Box, det detector, mgr manager) *App {
+	sw := &netproxy.Switch{}
 	return &App{
 		st: st, box: box, det: det, mgr: mgr,
+		proxy:      sw,
+		http:       &http.Client{Transport: newHTTPTransport(sw), Timeout: imageTimeout},
 		dial:       imapclient.Dial,
 		now:        time.Now,
+		testProxy:  defaultTestProxy,
 		saveDialog: func(string) (string, error) { return "", errors.New("no window") },
 		openURL:    func(string) {},
 		emit:       func(string, ...any) {},
@@ -179,10 +191,20 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 	box := secret.New()
-	m := mailsync.NewManager(st, box, syncEvents{a}, mailsync.DefaultOptions())
+	a.mu.Lock()
+	a.st, a.box = st, box
+	a.mu.Unlock()
+	// Before anything connects: a saved proxy must be in place first.
+	a.loadProxy()
+	opt := mailsync.DefaultOptions()
+	opt.Dial = func(ctx context.Context, cfg imapclient.Config) (*imapclient.Conn, error) {
+		cfg.Dial = a.proxy.DialContext
+		return imapclient.Dial(ctx, cfg)
+	}
+	m := mailsync.NewManager(st, box, syncEvents{a}, opt)
 
 	a.mu.Lock()
-	a.st, a.box, a.det, a.mgr, a.sync = st, box, autoconfig.NewDetector(st), m, m
+	a.det, a.mgr, a.sync = newDetector(st, a.proxy, a.http.Transport), m, m
 	a.ctx = ctx
 	a.saveDialog = func(name string) (string, error) {
 		return runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{DefaultFilename: name})
@@ -394,9 +416,19 @@ func (a *App) view(m store.ListedMessage, images bool) (MessageView, error) {
 		slog.Error("render", "id", m.ID, "err", err)
 		return MessageView{}, errors.New(msgLoadFailed)
 	}
+	allowRemote := images
+	if images && r.HasRemoteImages && !a.proxy.Direct() {
+		// The reader's web view would load remote images itself, bypassing
+		// the proxy: fetch them here through the proxy and embed them, and
+		// keep the document's CSP closed to remote URLs.
+		ctx, cancel := context.WithTimeout(a.baseCtx(), imageTimeout)
+		r.Body = render.InlineRemoteImages(ctx, r.Body, a.fetchImage)
+		cancel()
+		allowRemote = false
+	}
 	v := MessageView{
 		ID: m.ID, Subject: r.Subject, FromName: r.FromName, FromAddr: r.FromAddr, To: r.To,
-		Date: utc(r.Date), AccountEmail: m.AccountEmail, Doc: render.Document(r, images),
+		Date: utc(r.Date), AccountEmail: m.AccountEmail, Doc: render.Document(r, allowRemote),
 		HasRemoteImages: r.HasRemoteImages, ImagesShown: images,
 		Attachments: make([]AttachmentDTO, 0, len(r.Attachments)),
 	}
@@ -452,7 +484,7 @@ func (a *App) fetchBody(m store.ListedMessage) ([]byte, error) {
 	}
 	ctx, cancel := context.WithTimeout(a.baseCtx(), fetchTimeout)
 	defer cancel()
-	c, err := a.dial(ctx, imapclient.Config{Server: acct.Server, Password: string(pw)})
+	c, err := a.imapDial(ctx, imapclient.Config{Server: acct.Server, Password: string(pw)})
 	if err != nil {
 		return nil, err
 	}
@@ -652,6 +684,12 @@ func (a *App) check(row CheckRow, password string, manual *ManualServer) CheckRo
 		res, err = a.det.Detect(ctx, row.Email)
 		if err != nil {
 			slog.Info("detect failed", "email", row.Email, "err", err)
+			if errors.Is(err, autoconfig.ErrOAuthOnly) {
+				return fail(row, errtext.Describe(err, "").Full)
+			}
+			if perr := a.proxyDown(); perr != nil {
+				return fail(row, proxyErrText(perr))
+			}
 			return fail(row, errtext.Describe(err, "").Full)
 		}
 	}
@@ -701,7 +739,7 @@ func failLogin(row CheckRow, err error, providerID string) CheckRow {
 
 // login dials, finds INBOX and returns its message count.
 func (a *App) login(ctx context.Context, srv autoconfig.Server, password string) (int, error) {
-	c, err := a.dial(ctx, imapclient.Config{Server: srv, Password: password})
+	c, err := a.imapDial(ctx, imapclient.Config{Server: srv, Password: password})
 	if err != nil {
 		return 0, err
 	}
