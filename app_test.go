@@ -372,6 +372,7 @@ func (m *fakeManager) Add(id int64)            { m.rec("add", id) }
 func (m *fakeManager) Remove(id int64)         { m.rec("remove", id) }
 func (m *fakeManager) Retry(id int64)          { m.rec("retry", id) }
 func (m *fakeManager) Refresh()                { m.rec("refresh", 0) }
+func (m *fakeManager) Reconnect()              { m.rec("reconnect", 0) }
 func (m *fakeManager) RefreshAccount(id int64) { m.rec("refresh", id) }
 func (m *fakeManager) calls() string {
 	m.mu.Lock()

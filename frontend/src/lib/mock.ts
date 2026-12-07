@@ -1,6 +1,6 @@
 // Fixtures for `VITE_MOCK=1 npm run dev` (screenshots and UI work without
 // the Go backend). Loaded only from api.ts in dev mode.
-import type { Account, Backend, CheckRow, Message, MessageView } from './api'
+import type { Account, Backend, CheckRow, Message, MessageView, ProxySettings } from './api'
 
 const BOXES: [string, string, string, number, string, string][] = [
   // email, initials, color, unread, ErrShort, ErrFull
@@ -65,7 +65,10 @@ function plain(m: Message): string {
   return doc(`<p>${m.FromName} — ${m.Subject}</p><p>Testtext.</p>`)
 }
 
+const NO_PROXY: ProxySettings = { Type: 'none', Host: '', Port: 0, Username: '', Password: '', HasPassword: false, Broken: false }
+
 export function createMock(): Backend {
+  let proxy: ProxySettings = { ...NO_PROXY }
   const listeners = new Map<string, Set<(...d: any[]) => void>>()
   const emit = (ev: string, ...d: any[]) => listeners.get(ev)?.forEach((cb) => cb(...d))
   const delay = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms))
@@ -208,6 +211,16 @@ export function createMock(): Backend {
       }, 0)
     },
     async SaveAttachment() {},
+    async GetProxy() {
+      return delay({ ...proxy, Password: '' })
+    },
+    async SetProxy(p) {
+      await delay(null, 900)
+      if (p.Type !== 'none' && p.Host === 'bad') throw 'Прокси недоступен'
+      const keep = p.Password === '' && p.HasPassword && p.Username !== ''
+      proxy = { ...p, Password: '', HasPassword: p.Username !== '' && (p.Password !== '' || keep), Broken: false }
+      if (p.Type === 'none') proxy = { ...NO_PROXY }
+    },
     async ShowImages(id, always) {
       const m = messages.find((x) => x.ID === id)
       if (always && m) allowed.add(m.FromAddr)

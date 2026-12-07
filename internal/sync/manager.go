@@ -187,6 +187,27 @@ func (m *Manager) Retry(accountID int64) {
 	}
 }
 
+// Reconnect restarts every running syncer, so that each opens a fresh
+// connection (e.g. after the proxy changed). Backoffs are reset; accounts
+// paused after authentication failures stay paused.
+func (m *Manager) Reconnect() {
+	m.mu.Lock()
+	if m.stopped {
+		m.mu.Unlock()
+		return
+	}
+	all := m.syncers
+	m.syncers = make(map[int64]*syncer)
+	m.mu.Unlock()
+	for _, s := range all {
+		s.cancel()
+	}
+	for id, s := range all {
+		<-s.done
+		m.Add(id)
+	}
+}
+
 // Stop stops all syncers and waits for them to exit. Add is a no-op afterwards.
 func (m *Manager) Stop() {
 	m.mu.Lock()

@@ -166,6 +166,30 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class ProxySettings {
+	    Type: string;
+	    Host: string;
+	    Port: number;
+	    Username: string;
+	    Password: string;
+	    HasPassword: boolean;
+	    Broken: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxySettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Type = source["Type"];
+	        this.Host = source["Host"];
+	        this.Port = source["Port"];
+	        this.Username = source["Username"];
+	        this.Password = source["Password"];
+	        this.HasPassword = source["HasPassword"];
+	        this.Broken = source["Broken"];
+	    }
+	}
 
 }
 

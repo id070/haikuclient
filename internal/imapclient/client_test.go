@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"strconv"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/id070/haikuclient/internal/autoconfig"
+	"github.com/id070/haikuclient/internal/netproxy"
 )
 
 func dial(t *testing.T, ts *testServer) *Conn {
@@ -469,5 +471,72 @@ func TestHeadersFromFiltersUnrequested(t *testing.T) {
 	hs := headersFrom(msgs, []uint32{5, 7})
 	if len(hs) != 2 || hs[0].UID != 5 || hs[1].UID != 7 || hs[0].Subject != "s" {
 		t.Fatalf("headers = %+v", hs)
+	}
+}
+
+// TestDialThroughProxy runs a STARTTLS login through an HTTP CONNECT proxy:
+// the server greets right after the tunnel opens, so the greeting can arrive
+// in the same read as the proxy's 200 response.
+func TestDialThroughProxy(t *testing.T) {
+	ts := newTestServerMode(t, modeStartTLS)
+	cfg := ts.config()
+	target := net.JoinHostPort(cfg.Server.Host, strconv.Itoa(cfg.Server.Port))
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	var asked string
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		buf := make([]byte, 4096)
+		n, _ := c.Read(buf)
+		asked = string(buf[:n])
+		up, err := net.Dial("tcp", target)
+		if err != nil {
+			return
+		}
+		defer up.Close()
+		// Wait for the greeting, then send it together with the 200.
+		g := make([]byte, 4096)
+		gn, _ := up.Read(g)
+		c.Write(append([]byte("HTTP/1.1 200 OK\r\n\r\n"), g[:gn]...))
+		go io.Copy(up, c)
+		io.Copy(c, up)
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	px := netproxy.Config{Type: netproxy.HTTP, Host: "127.0.0.1", Port: port}
+	cfg.Dial = px.DialContext
+	c, err := Dial(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer c.Close()
+	if _, err := c.Select(context.Background(), "INBOX"); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix([]byte(asked), []byte("CONNECT "+target+" ")) {
+		t.Fatalf("proxy got %q", asked)
+	}
+}
+
+func TestDialProxyDown(t *testing.T) {
+	ts := newTestServer(t)
+	cfg := ts.config()
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	px := netproxy.Config{Type: netproxy.SOCKS5, Host: "127.0.0.1", Port: port}
+	cfg.Dial = px.DialContext
+	_, err := Dial(context.Background(), cfg)
+	wantKind(t, err, KindNetwork)
+	var pe *netproxy.Error
+	if !errors.As(err, &pe) || pe.Reason != netproxy.ReasonUnreachable {
+		t.Fatalf("err = %v, want proxy unreachable", err)
 	}
 }

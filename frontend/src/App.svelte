@@ -2,11 +2,12 @@
   import { onMount, tick } from 'svelte'
   import AddDialog from './lib/AddDialog.svelte'
   import * as api from './lib/api'
-  import type { Account, Message, MessageView } from './lib/api'
+  import type { Account, Message, MessageView, ProxySettings } from './lib/api'
   import ChipBar from './lib/ChipBar.svelte'
   import ConfirmDialog from './lib/ConfirmDialog.svelte'
   import EmptyState from './lib/EmptyState.svelte'
   import MessageList from './lib/MessageList.svelte'
+  import ProxyDialog from './lib/ProxyDialog.svelte'
   import Reader from './lib/Reader.svelte'
   import { formatClock } from './lib/time'
 
@@ -38,6 +39,21 @@
     addOpen = false
     await tick()
     document.getElementById('add-chip')?.focus()
+  }
+
+  let proxy = $state<ProxySettings | null>(null)
+  let proxyOpen = $state(false)
+  async function loadProxy() {
+    try {
+      proxy = await api.getProxy()
+    } catch (e) {
+      showError(e)
+    }
+  }
+  async function closeProxyDialog() {
+    proxyOpen = false
+    await tick()
+    document.getElementById('proxy-chip')?.focus()
   }
 
   const filterAccount = $derived(accounts.find((a) => a.ID === filter))
@@ -216,6 +232,7 @@
 
   onMount(() => {
     loadAccounts()
+    loadProxy()
     const offs = [
       api.onAccountsChanged(loadAccounts),
       api.onMessagesAdded(onAdded),
@@ -232,7 +249,15 @@
 </script>
 
 <div class="app">
-  <ChipBar {accounts} {filter} onSelect={selectFilter} onRemove={(a) => (removing = a)} onAdd={openAddDialog} />
+  <ChipBar
+    {accounts}
+    {filter}
+    {proxy}
+    onSelect={selectFilter}
+    onRemove={(a) => (removing = a)}
+    onAdd={openAddDialog}
+    onProxy={() => (proxyOpen = true)}
+  />
 
   {#if notice}
     <div class="notice" role="alert">
@@ -287,6 +312,10 @@
 
 {#if addOpen}
   <AddDialog onClose={closeAddDialog} />
+{/if}
+
+{#if proxyOpen && proxy}
+  <ProxyDialog current={proxy} onClose={closeProxyDialog} onSaved={loadProxy} />
 {/if}
 
 <style>

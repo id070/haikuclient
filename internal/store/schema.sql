@@ -58,3 +58,8 @@ CREATE TABLE IF NOT EXISTS autoconfig_cache (
 CREATE TABLE IF NOT EXISTS allowed_images (
     sender TEXT PRIMARY KEY
 );
+
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value BLOB NOT NULL
+);

@@ -79,3 +79,31 @@ func (s *Store) ImagesAllowed(sender string) (bool, error) {
 	}
 	return n > 0, nil
 }
+
+// GetSetting returns a stored setting; ok is false if it is not set.
+func (s *Store) GetSetting(key string) ([]byte, bool, error) {
+	var v []byte
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("store: GetSetting: %w", err)
+	}
+	return v, true, nil
+}
+
+// PutSetting stores value under key; a nil value deletes the setting.
+func (s *Store) PutSetting(key string, value []byte) error {
+	var err error
+	if value == nil {
+		_, err = s.db.Exec(`DELETE FROM settings WHERE key=?`, key)
+	} else {
+		_, err = s.db.Exec(`INSERT INTO settings (key, value) VALUES (?,?)
+			ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
+	}
+	if err != nil {
+		return fmt.Errorf("store: PutSetting: %w", err)
+	}
+	return nil
+}

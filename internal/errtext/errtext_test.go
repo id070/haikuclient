@@ -8,6 +8,7 @@ import (
 
 	"github.com/id070/haikuclient/internal/autoconfig"
 	"github.com/id070/haikuclient/internal/batch"
+	"github.com/id070/haikuclient/internal/netproxy"
 )
 
 type kindErr string
@@ -36,6 +37,10 @@ func TestDescribe(t *testing.T) {
 		{autoconfig.ErrNotFound, "", "сервер?", "Не удалось определить сервер. Укажите его вручную"},
 		{fmt.Errorf("w: %w", autoconfig.ErrOAuthOnly), "", "нужен OAuth", "Этот сервис требует OAuth, haikuclient его не поддерживает"},
 		{kindErr("network"), "", "нет связи", "Нет подключения к серверу"},
+		{fmt.Errorf("imap network: %w", &netproxy.Error{Reason: netproxy.ReasonUnreachable, Err: errors.New("x")}), "", "прокси", "Прокси недоступен"},
+		{&netproxy.Error{Reason: netproxy.ReasonAuth, Err: errors.New("x")}, "", "прокси", "Прокси не принял логин или пароль"},
+		{&netproxy.Error{Reason: netproxy.ReasonRefused, Err: errors.New("x")}, "", "нет связи", "Прокси не смог подключиться к серверу"},
+		{&netproxy.Error{Reason: netproxy.ReasonProtocol, Err: errors.New("x")}, "", "прокси", "Ошибка прокси"},
 		{kindErr("timeout"), "", "не отвечает", "Сервер не отвечает"},
 		{context.DeadlineExceeded, "", "не отвечает", "Сервер не отвечает"},
 		{toErr{}, "", "не отвечает", "Сервер не отвечает"},

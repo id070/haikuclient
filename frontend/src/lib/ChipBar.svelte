@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { errorText, updatePassword, type Account } from './api'
+  import { errorText, updatePassword, type Account, type ProxySettings } from './api'
 
   interface Props {
     accounts: Account[]
@@ -8,8 +8,19 @@
     onSelect: (accountID: number) => void
     onRemove: (account: Account) => void
     onAdd: () => void
+    proxy: ProxySettings | null
+    onProxy: () => void
   }
-  let { accounts, filter, onSelect, onRemove, onAdd }: Props = $props()
+  let { accounts, filter, onSelect, onRemove, onAdd, proxy, onProxy }: Props = $props()
+
+  const proxyOn = $derived(proxy !== null && proxy.Type !== 'none')
+  const proxyLabel = $derived(
+    proxy?.Broken
+      ? 'Прокси: ошибка'
+      : proxyOn
+        ? `${proxy!.Type === 'socks5' ? 'SOCKS5' : 'HTTP'} · ${proxy!.Host}:${proxy!.Port}`
+        : 'Без прокси',
+  )
 
   const totalUnread = $derived(accounts.reduce((n, a) => n + a.Unread, 0))
 
@@ -146,6 +157,22 @@
   {/each}
 
   <button id="add-chip" class="add" onclick={onAdd}>+ Добавить</button>
+
+  <button
+    id="proxy-chip"
+    class="proxy"
+    class:on={proxyOn}
+    class:broken={proxy?.Broken}
+    title="Настройки прокси"
+    aria-label="Прокси: {proxyLabel}"
+    onclick={onProxy}
+  >
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+      <circle cx="7" cy="7" r="5.6" fill="none" stroke="currentColor" stroke-width="1.3" />
+      <path d="M1.6 7h10.8M7 1.4c1.6 1.6 2.3 3.5 2.3 5.6S8.6 11 7 12.6M7 1.4C5.4 3 4.7 4.9 4.7 7S5.4 11 7 12.6" fill="none" stroke="currentColor" stroke-width="1.1" />
+    </svg>
+    <span>{proxyLabel}</span>
+  </button>
 </div>
 
 <style>
@@ -266,6 +293,41 @@
   }
   .add:hover {
     border-color: var(--accent);
+  }
+
+  .proxy {
+    margin-left: auto;
+    height: 36px;
+    max-width: 280px;
+    padding: 0 14px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 18px;
+    border: 1px solid var(--chip-border);
+    background: transparent;
+    color: var(--text-3);
+    font-weight: 500;
+  }
+  .proxy span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .proxy svg {
+    flex: none;
+  }
+  .proxy:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .proxy.on {
+    color: var(--success);
+    border-color: #2c4a44;
+  }
+  .proxy.broken {
+    color: var(--error);
+    border-color: #5a3328;
   }
 
   .popover {

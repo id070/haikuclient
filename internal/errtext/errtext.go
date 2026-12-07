@@ -8,6 +8,7 @@ import (
 
 	"github.com/id070/haikuclient/internal/autoconfig"
 	"github.com/id070/haikuclient/internal/batch"
+	"github.com/id070/haikuclient/internal/netproxy"
 )
 
 type Text struct{ Short, Full string }
@@ -26,6 +27,10 @@ func Describe(err error, providerID string) Text {
 	}
 	if errors.Is(err, autoconfig.ErrOAuthOnly) {
 		return Text{"нужен OAuth", "Этот сервис требует OAuth, haikuclient его не поддерживает"}
+	}
+	var pe *netproxy.Error
+	if errors.As(err, &pe) {
+		return proxy(pe.Reason)
 	}
 	timeout := Text{"не отвечает", "Сервер не отвечает"}
 	var k kinder
@@ -47,6 +52,20 @@ func Describe(err error, providerID string) Text {
 		return timeout
 	}
 	return other
+}
+
+func proxy(r netproxy.Reason) Text {
+	switch r {
+	case netproxy.ReasonUnreachable:
+		return Text{"прокси", "Прокси недоступен"}
+	case netproxy.ReasonAuth:
+		return Text{"прокси", "Прокси не принял логин или пароль"}
+	case netproxy.ReasonRefused:
+		return Text{"нет связи", "Прокси не смог подключиться к серверу"}
+	case netproxy.ReasonConfig:
+		return Text{"прокси", "Настройки прокси не читаются. Укажите прокси заново"}
+	}
+	return Text{"прокси", "Ошибка прокси"}
 }
 
 func auth(providerID string) Text {
