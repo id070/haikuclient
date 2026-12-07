@@ -1,4 +1,4 @@
-# Ручная проверка haikuclient 0.1.0
+# Ручная проверка haikuclient 0.2.0
 
 Проверка на Windows 10/11 x64. Нужны несколько реальных почтовых ящиков (web.de, gmx.de, t-online.de, freenet.de, posteo.de) и телефон для отправки писем.
 
@@ -43,7 +43,7 @@
     `Select-String -Path "$env:APPDATA\haikuclient\haikuclient.db" -Pattern '<пароль>' -SimpleMatch`
     Ожидается: ничего не найдено. То же для `haikuclient.log`.
 16. Свойства exe (ПКМ, Свойства, Подробно).
-    Ожидается: версия 0.1.0, имя продукта haikuclient; размер файла менее 25 МБ.
+    Ожидается: версия 0.2.0, имя продукта haikuclient; размер файла менее 25 МБ.
 
 ## Прокси
 
